@@ -1,0 +1,147 @@
+{
+  "name": "Task",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Название задачи"
+    },
+    "description": {
+      "type": "string",
+      "description": "Описание задачи"
+    },
+    "project_id": {
+      "type": "string",
+      "description": "ID проекта, к которому относится задача (связь с Project.id)"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "todo",
+        "in_progress",
+        "review",
+        "completed",
+        "cancelled"
+      ],
+      "default": "todo",
+      "description": "Статус задачи"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "urgent"
+      ],
+      "default": "medium",
+      "description": "Приоритет задачи"
+    },
+    "assignee_id": {
+      "type": "string",
+      "description": "ID исполнителя"
+    },
+    "reviewer_id": {
+      "type": "string",
+      "description": "ID проверяющего"
+    },
+    "start_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Дата начала задачи"
+    },
+    "due_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Срок выполнения"
+    },
+    "completed_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Дата фактического завершения"
+    },
+    "estimated_hours": {
+      "type": "number",
+      "description": "Оценочное время выполнения в часах"
+    },
+    "actual_hours": {
+      "type": "number",
+      "description": "Фактическое время выполнения в часах"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Теги задачи"
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "blocks",
+              "precedes",
+              "related"
+            ]
+          }
+        },
+        "required": [
+          "task_id",
+          "type"
+        ]
+      },
+      "description": "Связи с другими задачами"
+    },
+    "checklist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "is_completed": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "description": "Чек-лист для задачи"
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "url": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Прикрепленные файлы"
+    }
+  },
+  "required": [
+    "title",
+    "project_id"
+  ]
+}

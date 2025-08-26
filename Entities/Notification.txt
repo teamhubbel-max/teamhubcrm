@@ -1,0 +1,42 @@
+{
+  "name": "Notification",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "ID пользователя, для которого предназначено уведомление"
+    },
+    "message": {
+      "type": "string",
+      "description": "Текст уведомления"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "new_task",
+        "task_reassigned",
+        "task_status_changed",
+        "comment_mention",
+        "project_invite",
+        "project_conference",
+        "survey_invitation",
+        "document_shared"
+      ],
+      "description": "Тип уведомления"
+    },
+    "is_read": {
+      "type": "boolean",
+      "default": false,
+      "description": "Прочитано ли уведомление"
+    },
+    "link": {
+      "type": "string",
+      "description": "Ссылка, по которой переходит пользователь при клике на уведомление"
+    }
+  },
+  "required": [
+    "user_id",
+    "message",
+    "type"
+  ]
+}

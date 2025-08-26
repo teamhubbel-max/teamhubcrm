@@ -1,0 +1,23 @@
+{
+  "name": "Subtask",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Название подзадачи"
+    },
+    "is_completed": {
+      "type": "boolean",
+      "default": false,
+      "description": "Статус выполнения подзадачи"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "ID родительской задачи"
+    }
+  },
+  "required": [
+    "title",
+    "task_id"
+  ]
+}

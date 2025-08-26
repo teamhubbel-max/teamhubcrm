@@ -1,0 +1,388 @@
+import React, { useState, useEffect } from 'react';
+import ReactQuill from 'react-quill';
+import 'react-quill/dist/quill.snow.css';
+import { InvokeLLM } from "@/integrations/Core";
+import { Document, User, Notification } from "@/entities/all";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Save,
+  Sparkles,
+  Share2,
+  Users,
+  FileText,
+  Wand2,
+  CheckCircle,
+  AlertCircle,
+  Loader2,
+  Send
+} from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+const quillModules = {
+  toolbar: [
+    [{ header: [1, 2, 3, false] }],
+    ['bold', 'italic', 'underline', 'strike'],
+    [{ color: [] }, { background: [] }],
+    [{ list: 'ordered' }, { list: 'bullet' }],
+    [{ indent: '-1' }, { indent: '+1' }],
+    ['blockquote', 'code-block'],
+    ['link', 'image'],
+    ['clean']
+  ],
+};
+
+const quillFormats = [
+  'header', 'bold', 'italic', 'underline', 'strike',
+  'color', 'background', 'list', 'bullet', 'indent',
+  'blockquote', 'code-block', 'link', 'image'
+];
+
+export default function DocumentEditor({ document, projects, onSave, onClose }) {
+  const [content, setContent] = useState(document?.content || '');
+  const [title, setTitle] = useState(document?.title || '');
+  const [saving, setSaving] = useState(false);
+  const [lastSaved, setLastSaved] = useState(null);
+  const [aiProcessing, setAiProcessing] = useState(false);
+  const [showShareDialog, setShowShareDialog] = useState(false);
+  const [shareEmails, setShareEmails] = useState('');
+  const [shareMessage, setShareMessage] = useState('');
+  const [currentUser, setCurrentUser] = useState(null);
+
+  useEffect(() => {
+    loadCurrentUser();
+    
+    // Автосохранение каждые 30 секунд
+    const autoSaveInterval = setInterval(() => {
+      if (content !== document?.content || title !== document?.title) {
+        handleAutoSave();
+      }
+    }, 30000);
+
+    return () => clearInterval(autoSaveInterval);
+  }, [content, title, document]);
+
+  const loadCurrentUser = async () => {
+    try {
+      const user = await User.me();
+      setCurrentUser(user);
+    } catch (error) {
+      console.error("Ошибка загрузки пользователя:", error);
+    }
+  };
+
+  const handleAutoSave = async () => {
+    if (!document?.id) return;
+    
+    try {
+      await Document.update(document.id, {
+        title: title.trim() || 'Без названия',
+        content: content
+      });
+      setLastSaved(new Date());
+    } catch (error) {
+      console.error("Ошибка автосохранения:", error);
+    }
+  };
+
+  const handleManualSave = async () => {
+    setSaving(true);
+    try {
+      const documentData = {
+        title: title.trim() || 'Без названия',
+        content: content,
+        type: 'text',
+        category: document?.category || 'other',
+        project_id: document?.project_id || null,
+        version: document?.version || '1.0',
+        access_level: document?.access_level || 'team'
+      };
+
+      if (document?.id) {
+        await Document.update(document.id, documentData);
+      } else {
+        await Document.create(documentData);
+      }
+      
+      setLastSaved(new Date());
+      onSave && onSave();
+    } catch (error) {
+      console.error("Ошибка сохранения документа:", error);
+    }
+    setSaving(false);
+  };
+
+  const handleAIImprove = async () => {
+    if (!content.trim()) return;
+    
+    setAiProcessing(true);
+    try {
+      const response = await InvokeLLM({
+        prompt: `Улучши следующий документ, сделав его более структурированным, понятным и профессиональным. Сохрани основную идею и информацию, но улучши стиль изложения, добавь заголовки и структуру. Документ: "${content}"`,
+      });
+      
+      if (response) {
+        setContent(response);
+      }
+    } catch (error) {
+      console.error("Ошибка обработки документа ИИ:", error);
+    }
+    setAiProcessing(false);
+  };
+
+  const handleAISummarize = async () => {
+    if (!content.trim()) return;
+    
+    setAiProcessing(true);
+    try {
+      const response = await InvokeLLM({
+        prompt: `Создай краткое резюме следующего документа, выделив основные пункты и ключевые моменты: "${content}"`,
+      });
+      
+      if (response) {
+        // Добавляем резюме в начало документа
+        setContent(`<h3>📋 Резюме документа</h3><p><em>${response}</em></p><hr/><h3>📄 Полный текст</h3>${content}`);
+      }
+    } catch (error) {
+      console.error("Ошибка создания резюме:", error);
+    }
+    setAiProcessing(false);
+  };
+
+  const handleAITranslate = async (targetLanguage = 'en') => {
+    if (!content.trim()) return;
+    
+    setAiProcessing(true);
+    try {
+      const languageNames = {
+        'en': 'английский',
+        'de': 'немецкий',
+        'fr': 'французский',
+        'es': 'испанский'
+      };
+      
+      const response = await InvokeLLM({
+        prompt: `Переведи следующий документ на ${languageNames[targetLanguage]} язык, сохранив структуру и форматирование: "${content}"`,
+      });
+      
+      if (response) {
+        // Добавляем перевод после оригинала
+        setContent(`${content}<hr/><h3>🌐 Перевод на ${languageNames[targetLanguage]} язык</h3>${response}`);
+      }
+    } catch (error) {
+      console.error("Ошибка перевода документа:", error);
+    }
+    setAiProcessing(false);
+  };
+
+  const handleShareDocument = async () => {
+    if (!shareEmails.trim() || !document?.id) return;
+    
+    const emails = shareEmails.split(',').map(email => email.trim()).filter(email => email);
+    
+    try {
+      for (const email of emails) {
+        // Создаем уведомление для каждого пользователя
+        await Notification.create({
+          user_id: email, // Здесь нужно будет найти user_id по email
+          message: `${currentUser?.full_name || 'Пользователь'} поделился с вами документом "${title}"${shareMessage ? ': ' + shareMessage : ''}`,
+          type: 'document_shared',
+          link: `/documents/${document.id}`
+        });
+      }
+      
+      setShowShareDialog(false);
+      setShareEmails('');
+      setShareMessage('');
+      
+      alert(`Документ успешно отправлен ${emails.length} получателям`);
+    } catch (error) {
+      console.error("Ошибка отправки документа:", error);
+      alert("Ошибка при отправке документа");
+    }
+  };
+
+  return (
+    <div className="h-screen flex flex-col bg-gray-50">
+      {/* Header */}
+      <div className="bg-white border-b border-gray-200 px-6 py-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4 flex-1">
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Название документа..."
+              className="text-xl font-semibold border-0 bg-transparent focus:bg-white rounded-xl max-w-md"
+            />
+            
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              {lastSaved && (
+                <div className="flex items-center gap-1">
+                  <CheckCircle className="w-4 h-4 text-green-500" />
+                  <span>Сохранено в {format(lastSaved, 'HH:mm', { locale: ru })}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {/* AI Functions */}
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleAIImprove}
+                disabled={aiProcessing || !content.trim()}
+                className="rounded-xl"
+              >
+                {aiProcessing ? (
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                ) : (
+                  <Sparkles className="w-4 h-4 mr-2" />
+                )}
+                Улучшить
+              </Button>
+              
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleAISummarize}
+                disabled={aiProcessing || !content.trim()}
+                className="rounded-xl"
+              >
+                <FileText className="w-4 h-4 mr-2" />
+                Резюме
+              </Button>
+
+              <Select onValueChange={handleAITranslate} disabled={aiProcessing || !content.trim()}>
+                <SelectTrigger className="w-32 rounded-xl">
+                  <SelectValue placeholder="Перевести" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="en">🇺🇸 English</SelectItem>
+                  <SelectItem value="de">🇩🇪 Deutsch</SelectItem>
+                  <SelectItem value="fr">🇫🇷 Français</SelectItem>
+                  <SelectItem value="es">🇪🇸 Español</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Share Button */}
+            <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="rounded-xl">
+                  <Share2 className="w-4 h-4 mr-2" />
+                  Поделиться
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+                <DialogHeader>
+                  <DialogTitle className="text-xl font-bold text-gray-800">Поделиться документом</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 pt-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="emails" className="text-gray-700 font-medium">Email адреса (через запятую)</Label>
+                    <Input
+                      id="emails"
+                      value={shareEmails}
+                      onChange={(e) => setShareEmails(e.target.value)}
+                      placeholder="user1@example.com, user2@example.com"
+                      className="bg-white/60 clay-inner border-0 rounded-xl"
+                    />
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label htmlFor="message" className="text-gray-700 font-medium">Сообщение (необязательно)</Label>
+                    <Textarea
+                      id="message"
+                      value={shareMessage}
+                      onChange={(e) => setShareMessage(e.target.value)}
+                      placeholder="Добавьте персональное сообщение..."
+                      rows={3}
+                      className="bg-white/60 clay-inner border-0 rounded-xl resize-none"
+                    />
+                  </div>
+                  
+                  <div className="flex justify-end gap-3 pt-4 border-t">
+                    <Button 
+                      variant="outline" 
+                      onClick={() => setShowShareDialog(false)}
+                      className="rounded-xl"
+                    >
+                      Отмена
+                    </Button>
+                    <Button 
+                      onClick={handleShareDocument}
+                      disabled={!shareEmails.trim()}
+                      className="bg-blue-500 hover:bg-blue-600 text-white rounded-xl"
+                    >
+                      <Send className="w-4 h-4 mr-2" />
+                      Отправить
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            {/* Save Button */}
+            <Button 
+              onClick={handleManualSave}
+              disabled={saving}
+              className="bg-green-500 hover:bg-green-600 text-white rounded-xl"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              ) : (
+                <Save className="w-4 h-4 mr-2" />
+              )}
+              Сохранить
+            </Button>
+
+            <Button 
+              variant="outline" 
+              onClick={onClose}
+              className="rounded-xl"
+            >
+              Закрыть
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Editor */}
+      <div className="flex-1 p-6">
+        <div className="h-full bg-white rounded-xl shadow-sm border border-gray-200">
+          <ReactQuill
+            theme="snow"
+            value={content}
+            onChange={setContent}
+            modules={quillModules}
+            formats={quillFormats}
+            className="h-full"
+            style={{ height: 'calc(100% - 42px)' }}
+            placeholder="Начните писать ваш документ здесь..."
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

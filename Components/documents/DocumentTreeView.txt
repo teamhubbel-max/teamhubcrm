@@ -1,0 +1,290 @@
+import React, { useState, useEffect } from 'react';
+import { Document, User } from "@/entities/all";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
+  Folder,
+  FolderPlus,
+  FileText,
+  File,
+  ExternalLink,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  Edit,
+  Trash2,
+  Copy,
+  Move
+} from "lucide-react";
+
+const DocumentTreeItem = ({ item, level = 0, onSelect, onEdit, onDelete, onCreateSubfolder }) => {
+  const [isExpanded, setIsExpanded] = useState(true);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [newName, setNewName] = useState(item.title || item.name);
+
+  const handleRename = async () => {
+    if (item.type === 'folder') {
+      // Здесь нужно будет обновить название папки
+      // Пока что папки хранятся в поле category документов
+    } else {
+      await Document.update(item.id, { title: newName });
+    }
+    setIsRenaming(false);
+  };
+
+  const getIcon = () => {
+    if (item.type === 'folder') return Folder;
+    if (item.type === 'file') return File;
+    if (item.type === 'link') return ExternalLink;
+    return FileText;
+  };
+
+  const Icon = getIcon();
+
+  return (
+    <div>
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <div 
+            className={`flex items-center gap-2 p-2 hover:bg-gray-100 cursor-pointer rounded-lg ${level > 0 ? 'ml-' + (level * 4) : ''}`}
+            onClick={() => item.type === 'folder' ? setIsExpanded(!isExpanded) : onSelect(item)}
+          >
+            {item.type === 'folder' && (
+              <button onClick={(e) => { e.stopPropagation(); setIsExpanded(!isExpanded); }}>
+                {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+              </button>
+            )}
+            
+            <Icon className={`w-4 h-4 ${item.type === 'folder' ? 'text-blue-500' : 'text-gray-500'}`} />
+            
+            {isRenaming ? (
+              <Input
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onBlur={handleRename}
+                onKeyDown={(e) => e.key === 'Enter' && handleRename()}
+                className="h-6 text-sm bg-white border-0 shadow-none p-1"
+                autoFocus
+              />
+            ) : (
+              <span className="text-sm flex-1 truncate">{item.title || item.name}</span>
+            )}
+
+            {item.type !== 'folder' && (
+              <div className="flex items-center gap-1">
+                {item.category && (
+                  <Badge variant="secondary" className="text-xs px-1 py-0">
+                    {item.category}
+                  </Badge>
+                )}
+                {item.version && (
+                  <span className="text-xs text-gray-400">v{item.version}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </ContextMenuTrigger>
+        
+        <ContextMenuContent>
+          {item.type === 'folder' ? (
+            <>
+              <ContextMenuItem onClick={() => onCreateSubfolder(item)}>
+                <FolderPlus className="w-4 h-4 mr-2" />
+                Создать папку
+              </ContextMenuItem>
+            </>
+          ) : (
+            <>
+              <ContextMenuItem onClick={() => onSelect(item)}>
+                <FileText className="w-4 h-4 mr-2" />
+                Открыть
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => onEdit(item)}>
+                <Edit className="w-4 h-4 mr-2" />
+                Редактировать
+              </ContextMenuItem>
+              <ContextMenuItem>
+                <Copy className="w-4 h-4 mr-2" />
+                Копировать
+              </ContextMenuItem>
+              <ContextMenuItem>
+                <Move className="w-4 h-4 mr-2" />
+                Переместить
+              </ContextMenuItem>
+            </>
+          )}
+          <ContextMenuItem onClick={() => setIsRenaming(true)}>
+            <Edit className="w-4 h-4 mr-2" />
+            Переименовать
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => onDelete(item)} className="text-red-600">
+            <Trash2 className="w-4 h-4 mr-2" />
+            Удалить
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+
+      {item.type === 'folder' && isExpanded && item.children && item.children.map(child => (
+        <DocumentTreeItem 
+          key={child.id} 
+          item={child} 
+          level={level + 1}
+          onSelect={onSelect}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onCreateSubfolder={onCreateSubfolder}
+        />
+      ))}
+    </div>
+  );
+};
+
+export default function DocumentTreeView({ documents, onDocumentSelect, onDocumentEdit, onDocumentDelete }) {
+  const [treeData, setTreeData] = useState([]);
+  const [showCreateFolderDialog, setShowCreateFolderDialog] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+
+  useEffect(() => {
+    buildTreeStructure();
+  }, [documents]);
+
+  const buildTreeStructure = () => {
+    // Группируем документы по категориям (используем как папки)
+    const categories = {};
+    const uncategorized = [];
+
+    documents.forEach(doc => {
+      if (doc.category && doc.category !== 'other') {
+        if (!categories[doc.category]) {
+          categories[doc.category] = {
+            id: `folder-${doc.category}`,
+            name: getCategoryName(doc.category),
+            type: 'folder',
+            children: []
+          };
+        }
+        categories[doc.category].children.push(doc);
+      } else {
+        uncategorized.push(doc);
+      }
+    });
+
+    const tree = Object.values(categories);
+    if (uncategorized.length > 0) {
+      tree.push({
+        id: 'folder-other',
+        name: 'Прочие документы',
+        type: 'folder',
+        children: uncategorized
+      });
+    }
+
+    setTreeData(tree);
+  };
+
+  const getCategoryName = (category) => {
+    const categoryNames = {
+      requirements: 'Требования',
+      design: 'Дизайн',
+      technical: 'Техническая документация',
+      testing: 'Тестирование',
+      meeting_notes: 'Протоколы совещаний',
+      other: 'Прочее'
+    };
+    return categoryNames[category] || category;
+  };
+
+  const handleCreateFolder = () => {
+    if (!newFolderName.trim()) return;
+    
+    // Здесь можно добавить логику создания новой категории
+    // Пока что просто добавляем в дерево
+    const newFolder = {
+      id: `folder-${Date.now()}`,
+      name: newFolderName,
+      type: 'folder',
+      children: []
+    };
+    
+    setTreeData([...treeData, newFolder]);
+    setNewFolderName('');
+    setShowCreateFolderDialog(false);
+  };
+
+  const handleCreateSubfolder = (parentFolder) => {
+    setShowCreateFolderDialog(true);
+  };
+
+  return (
+    <div className="w-80 bg-white border-r border-gray-200 h-full">
+      <div className="p-4 border-b border-gray-200">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold text-gray-800">Структура документов</h3>
+          <Dialog open={showCreateFolderDialog} onOpenChange={setShowCreateFolderDialog}>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm" className="rounded-lg">
+                <FolderPlus className="w-4 h-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Создать новую папку</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 pt-4">
+                <Input
+                  placeholder="Название папки"
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleCreateFolder()}
+                />
+                <div className="flex justify-end gap-3">
+                  <Button variant="outline" onClick={() => setShowCreateFolderDialog(false)}>
+                    Отмена
+                  </Button>
+                  <Button onClick={handleCreateFolder} disabled={!newFolderName.trim()}>
+                    Создать
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+
+      <div className="p-2 overflow-y-auto h-full">
+        {treeData.map(item => (
+          <DocumentTreeItem
+            key={item.id}
+            item={item}
+            onSelect={onDocumentSelect}
+            onEdit={onDocumentEdit}
+            onDelete={onDocumentDelete}
+            onCreateSubfolder={handleCreateSubfolder}
+          />
+        ))}
+        
+        {treeData.length === 0 && (
+          <div className="text-center py-8 text-gray-500">
+            <Folder className="w-12 h-12 mx-auto mb-3 opacity-50" />
+            <p className="text-sm">Документы не найдены</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

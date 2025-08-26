@@ -1,0 +1,369 @@
+import React, { useState } from 'react';
+import { InvokeLLM } from "@/integrations/Core";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { 
+  Globe, 
+  Loader2, 
+  Search, 
+  BarChart3, 
+  Eye, 
+  Users, 
+  TrendingUp,
+  AlertCircle,
+  CheckCircle,
+  ExternalLink
+} from "lucide-react";
+
+export default function WebAnalyzer() {
+  const [url, setUrl] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [results, setResults] = useState(null);
+  const [analysisHistory, setAnalysisHistory] = useState([]);
+
+  const analyzeWebsite = async () => {
+    if (!url.trim()) {
+      alert('Пожалуйста, введите URL для анализа');
+      return;
+    }
+
+    setAnalyzing(true);
+    try {
+      const response = await InvokeLLM({
+        prompt: `Проанализируй следующий веб-сайт: "${url}". 
+        Предоставь подробный анализ включающий:
+        1. Основную информацию о сайте (название, тип бизнеса, целевая аудитория)
+        2. Структуру и навигацию сайта
+        3. Качество контента и SEO
+        4. Производительность и техническое состояние
+        5. Конкурентные преимущества и недостатки
+        6. Рекомендации по улучшению`,
+        add_context_from_internet: true,
+        response_json_schema: {
+          type: "object",
+          properties: {
+            site_info: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                business_type: { type: "string" },
+                target_audience: { type: "string" },
+                description: { type: "string" }
+              }
+            },
+            structure_analysis: {
+              type: "object",
+              properties: {
+                navigation_quality: { type: "number", minimum: 1, maximum: 10 },
+                page_structure: { type: "string" },
+                user_experience: { type: "number", minimum: 1, maximum: 10 }
+              }
+            },
+            content_seo: {
+              type: "object",
+              properties: {
+                content_quality: { type: "number", minimum: 1, maximum: 10 },
+                seo_optimization: { type: "number", minimum: 1, maximum: 10 },
+                keywords_used: { type: "array", items: { type: "string" } }
+              }
+            },
+            technical_analysis: {
+              type: "object",
+              properties: {
+                loading_speed: { type: "string" },
+                mobile_friendly: { type: "boolean" },
+                security: { type: "number", minimum: 1, maximum: 10 }
+              }
+            },
+            strengths: {
+              type: "array",
+              items: { type: "string" }
+            },
+            weaknesses: {
+              type: "array", 
+              items: { type: "string" }
+            },
+            recommendations: {
+              type: "array",
+              items: { type: "string" }
+            },
+            overall_score: {
+              type: "number",
+              minimum: 1,
+              maximum: 100
+            }
+          }
+        }
+      });
+
+      const newResult = {
+        url,
+        timestamp: new Date().toISOString(),
+        data: response
+      };
+
+      setResults(newResult);
+      setAnalysisHistory(prev => [newResult, ...prev.slice(0, 4)]); // Keep last 5 analyses
+      setUrl('');
+    } catch (error) {
+      console.error("Ошибка анализа сайта:", error);
+      alert('Произошла ошибка при анализе сайта');
+    }
+    setAnalyzing(false);
+  };
+
+  const ScoreCard = ({ title, score, maxScore = 10, color = "blue" }) => {
+    const percentage = (score / maxScore) * 100;
+    const colorClasses = {
+      blue: "text-blue-600 bg-blue-100",
+      green: "text-green-600 bg-green-100",
+      orange: "text-orange-600 bg-orange-100",
+      red: "text-red-600 bg-red-100"
+    };
+
+    return (
+      <div className="bg-white/60 rounded-2xl p-4 clay-inner">
+        <div className="flex justify-between items-center mb-2">
+          <span className="text-sm font-medium text-gray-600">{title}</span>
+          <span className={`text-lg font-bold ${colorClasses[color]?.split(' ')[0] || 'text-blue-600'}`}>
+            {score}/{maxScore}
+          </span>
+        </div>
+        <div className="h-2 bg-gray-200 rounded-full">
+          <div 
+            className={`h-full rounded-full ${colorClasses[color]?.split(' ')[1] || 'bg-blue-100'}`}
+            style={{ width: `${percentage}%` }}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-gray-800">
+          <Globe className="w-5 h-5" />
+          Анализ веб-сайтов
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* URL Input */}
+        <div className="flex gap-3">
+          <div className="flex-1 relative">
+            <Globe className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+            <Input
+              placeholder="https://example.com"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              className="pl-10 bg-white/60 clay-inner border-0 rounded-2xl"
+              disabled={analyzing}
+            />
+          </div>
+          <Button 
+            onClick={analyzeWebsite}
+            disabled={analyzing || !url.trim()}
+            className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white rounded-2xl clay-button"
+          >
+            {analyzing ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Анализирую...
+              </>
+            ) : (
+              <>
+                <Search className="w-4 h-4 mr-2" />
+                Анализировать
+              </>
+            )}
+          </Button>
+        </div>
+
+        {/* Results */}
+        {results && (
+          <Tabs defaultValue="overview" className="w-full">
+            <TabsList className="grid w-full grid-cols-4 bg-gray-100 rounded-2xl">
+              <TabsTrigger value="overview" className="rounded-xl">Обзор</TabsTrigger>
+              <TabsTrigger value="technical" className="rounded-xl">Техническая часть</TabsTrigger>
+              <TabsTrigger value="content" className="rounded-xl">Контент</TabsTrigger>
+              <TabsTrigger value="recommendations" className="rounded-xl">Рекомендации</TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="overview" className="space-y-4">
+              <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-800">
+                      {results.data.site_info?.title || 'Анализируемый сайт'}
+                    </h3>
+                    <p className="text-gray-600">{results.data.site_info?.business_type}</p>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-2xl font-bold text-blue-600 mb-1">
+                      {results.data.overall_score}/100
+                    </div>
+                    <Badge className="bg-blue-100 text-blue-800 border-0">
+                      Общий балл
+                    </Badge>
+                  </div>
+                </div>
+                <p className="text-gray-700 text-sm">
+                  {results.data.site_info?.description}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ScoreCard 
+                  title="Качество навигации" 
+                  score={results.data.structure_analysis?.navigation_quality || 0}
+                  color="blue"
+                />
+                <ScoreCard 
+                  title="Пользовательский опыт" 
+                  score={results.data.structure_analysis?.user_experience || 0}
+                  color="green"
+                />
+                <ScoreCard 
+                  title="Качество контента" 
+                  score={results.data.content_seo?.content_quality || 0}
+                  color="orange"
+                />
+                <ScoreCard 
+                  title="SEO оптимизация" 
+                  score={results.data.content_seo?.seo_optimization || 0}
+                  color="red"
+                />
+              </div>
+            </TabsContent>
+
+            <TabsContent value="technical" className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                  <h4 className="font-semibold text-gray-800 mb-3">Техническое состояние</h4>
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Скорость загрузки</span>
+                      <Badge variant="outline">
+                        {results.data.technical_analysis?.loading_speed || 'Неизвестно'}
+                      </Badge>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Мобильная версия</span>
+                      {results.data.technical_analysis?.mobile_friendly ? (
+                        <CheckCircle className="w-5 h-5 text-green-500" />
+                      ) : (
+                        <AlertCircle className="w-5 h-5 text-red-500" />
+                      )}
+                    </div>
+                    <ScoreCard 
+                      title="Безопасность" 
+                      score={results.data.technical_analysis?.security || 0}
+                      color="green"
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                  <h4 className="font-semibold text-gray-800 mb-3">Ключевые слова</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {results.data.content_seo?.keywords_used?.slice(0, 8).map((keyword, index) => (
+                      <Badge key={index} className="bg-gray-100 text-gray-700 border-0">
+                        {keyword}
+                      </Badge>
+                    )) || <span className="text-gray-500 text-sm">Ключевые слова не найдены</span>}
+                  </div>
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="content" className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                  <h4 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-green-500" />
+                    Сильные стороны
+                  </h4>
+                  <ul className="space-y-2">
+                    {results.data.strengths?.map((strength, index) => (
+                      <li key={index} className="text-sm text-gray-700 flex items-start gap-2">
+                        <CheckCircle className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" />
+                        {strength}
+                      </li>
+                    )) || <span className="text-gray-500 text-sm">Не определены</span>}
+                  </ul>
+                </div>
+
+                <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                  <h4 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-orange-500" />
+                    Слабые стороны
+                  </h4>
+                  <ul className="space-y-2">
+                    {results.data.weaknesses?.map((weakness, index) => (
+                      <li key={index} className="text-sm text-gray-700 flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-orange-500 mt-0.5 flex-shrink-0" />
+                        {weakness}
+                      </li>
+                    )) || <span className="text-gray-500 text-sm">Не определены</span>}
+                  </ul>
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="recommendations" className="space-y-4">
+              <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                <h4 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-blue-500" />
+                  Рекомендации по улучшению
+                </h4>
+                <div className="space-y-3">
+                  {results.data.recommendations?.map((recommendation, index) => (
+                    <div key={index} className="bg-blue-50 rounded-xl p-3 border-l-4 border-blue-500">
+                      <p className="text-sm text-gray-700">{recommendation}</p>
+                    </div>
+                  )) || <span className="text-gray-500 text-sm">Рекомендации не найдены</span>}
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+        )}
+
+        {/* Analysis History */}
+        {analysisHistory.length > 0 && (
+          <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+            <h4 className="font-semibold text-gray-800 mb-3">История анализов</h4>
+            <div className="space-y-2">
+              {analysisHistory.map((analysis, index) => (
+                <div key={index} className="flex items-center justify-between p-2 hover:bg-white/50 rounded-xl transition-colors">
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-gray-400" />
+                    <span className="text-sm text-gray-700 truncate max-w-xs">
+                      {analysis.data.site_info?.title || analysis.url}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge className="bg-gray-100 text-gray-700 border-0">
+                      {analysis.data.overall_score}/100
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setResults(analysis)}
+                      className="text-gray-400 hover:text-blue-600 rounded-full w-6 h-6"
+                    >
+                      <Eye className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

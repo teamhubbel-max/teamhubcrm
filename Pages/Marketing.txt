@@ -1,0 +1,212 @@
+import React, { useState, useEffect } from "react";
+import { Competitor, Post } from "@/entities/all";
+import { InvokeLLM } from "@/integrations/Core";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Plus,
+  Search,
+  Eye,
+  Target,
+  Megaphone,
+  TrendingUp,
+  Users,
+  Lightbulb,
+  MessageCircle,
+  Heart,
+  Share,
+  BarChart3
+} from "lucide-react";
+
+import CompetitorAnalysis from "../components/marketing/CompetitorAnalysis";
+import IdeaBase from "../components/marketing/IdeaBase"; // New component for Idea Base
+import ContentCalendar from "../components/marketing/ContentCalendar";
+import AnalyticsOverview from "../components/marketing/AnalyticsOverview";
+import MassCompetitorAddDialog from "../components/marketing/MassCompetitorAddDialog";
+
+export default function Marketing() {
+  const [competitors, setCompetitors] = useState([]);
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("competitors");
+  const [showMassAddDialog, setShowMassAddDialog] = useState(false);
+  // showQuickAnalysisDialog state removed
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [competitorsData, postsData] = await Promise.all([
+        Competitor.list("-last_analysis_date"),
+        Post.list("-created_date")
+      ]);
+      setCompetitors(competitorsData);
+      setPosts(postsData);
+    } catch (error) {
+      console.error("Ошибка загрузки данных:", error);
+    }
+    setLoading(false);
+  };
+
+  const handleCreatePost = async (postData) => {
+    try {
+      await Post.create(postData);
+      loadData(); // Reload data to include the new post
+    } catch (error) {
+      console.error("Ошибка создания поста:", error);
+    }
+  };
+
+  const handleCreateCompetitor = async (competitorData) => {
+    try {
+      await Competitor.create(competitorData);
+      loadData();
+    } catch (error) {
+      console.error("Ошибка создания конкурента:", error);
+    }
+  };
+
+  // New handler for mass competitor addition
+  const handleMassAddCompetitors = async (competitorsData) => {
+    try {
+      for (const competitorData of competitorsData) {
+        // Assuming competitorData is already in the correct format for Competitor.create
+        await Competitor.create(competitorData);
+      }
+      setShowMassAddDialog(false); // Close dialog on successful addition
+      loadData(); // Reload data to show new competitors
+    } catch (error) {
+      console.error("Ошибка массового создания конкурентов:", error);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Маркетинг</h1>
+          <p className="text-gray-600">Анализ конкурентов, мониторинг публикаций и создание контента</p>
+        </div>
+
+        <div className="flex gap-3">
+          {/* Dialog for Mass Competitor Add */}
+          <Dialog open={showMassAddDialog} onOpenChange={setShowMassAddDialog}>
+            <DialogTrigger asChild>
+              <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white rounded-2xl clay-button">
+                <Users className="w-4 h-4 mr-2" />
+                Массовое добавление
+              </Button>
+            </DialogTrigger>
+            <MassCompetitorAddDialog onSubmit={handleMassAddCompetitors} />
+          </Dialog>
+
+          {/* Quick Analysis Dialog is now inside the IdeaBase component */}
+        </div>
+      </div>
+
+      {/* Tabs Navigation */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+          <CardContent className="p-4 md:p-6">
+            {/* Desktop Tabs */}
+            <TabsList className="hidden md:grid w-full grid-cols-4 bg-gray-100 rounded-2xl">
+              <TabsTrigger value="competitors" className="rounded-xl">
+                <Target className="w-4 h-4 mr-2" />
+                Конкуренты
+              </TabsTrigger>
+              <TabsTrigger value="posts" className="rounded-xl">
+                <Lightbulb className="w-4 h-4 mr-2" />
+                База идей
+              </TabsTrigger>
+              <TabsTrigger value="calendar" className="rounded-xl">
+                <Eye className="w-4 h-4 mr-2" />
+                Публикации
+              </TabsTrigger>
+              <TabsTrigger value="analytics" className="rounded-xl">
+                <TrendingUp className="w-4 h-4 mr-2" />
+                Аналитика
+              </TabsTrigger>
+            </TabsList>
+            {/* Mobile Select */}
+            <div className="md:hidden">
+              <Select value={activeTab} onValueChange={setActiveTab}>
+                <SelectTrigger className="w-full bg-white/60 clay-inner border-0 rounded-2xl">
+                  <SelectValue placeholder="Выберите раздел" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="competitors">
+                    <div className="flex items-center">
+                      <Target className="w-4 h-4 mr-2" />
+                      Конкуренты
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="posts">
+                    <div className="flex items-center">
+                      <Lightbulb className="w-4 h-4 mr-2" />
+                      База идей
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="calendar">
+                     <div className="flex items-center">
+                       <Eye className="w-4 h-4 mr-2" />
+                       Публикации
+                     </div>
+                  </SelectItem>
+                  <SelectItem value="analytics">
+                    <div className="flex items-center">
+                      <TrendingUp className="w-4 h-4 mr-2" />
+                      Аналитика
+                    </div>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Tab Contents */}
+        <TabsContent value="competitors">
+          <CompetitorAnalysis
+            competitors={competitors}
+            loading={loading}
+            onCreate={handleCreateCompetitor}
+            onDataChange={loadData}
+          />
+        </TabsContent>
+
+        <TabsContent value="posts">
+          <IdeaBase onCreatePost={handleCreatePost} />
+        </TabsContent>
+
+        <TabsContent value="calendar">
+          <ContentCalendar posts={posts} loading={loading} />
+        </TabsContent>
+
+        <TabsContent value="analytics">
+          <AnalyticsOverview posts={posts} competitors={competitors} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

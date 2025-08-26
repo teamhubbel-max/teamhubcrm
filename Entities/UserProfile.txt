@@ -1,0 +1,48 @@
+{
+  "name": "UserProfile",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "ID пользователя из системы авторизации"
+    },
+    "full_name": {
+      "type": "string",
+      "description": "Полное имя пользователя"
+    },
+    "bio": {
+      "type": "string",
+      "description": "Краткая биография пользователя"
+    },
+    "timezone": {
+      "type": "string",
+      "description": "Часовой пояс пользователя"
+    },
+    "language": {
+      "type": "string",
+      "default": "ru",
+      "description": "Предпочитаемый язык пользователя"
+    },
+    "notification_settings": {
+      "type": "object",
+      "properties": {
+        "email_notifications": {
+          "type": "boolean",
+          "default": true
+        },
+        "push_notifications": {
+          "type": "boolean",
+          "default": true
+        },
+        "telegram_notifications": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "description": "Настройки уведомлений"
+    }
+  },
+  "required": [
+    "user_id"
+  ]
+}

@@ -1,0 +1,171 @@
+
+import React, { useState, useEffect } from 'react';
+import { AudienceAnalysis } from "@/entities/AudienceAnalysis";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Target, Plus, Lightbulb, Copy, Trash2, Eye } from "lucide-react";
+import QuickAnalysisDialog from './QuickAnalysisDialog';
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+const questionsMap = {
+  result: 'Результат для клиента',
+  purpose: 'Цель результата',
+  audience: 'Целевая аудитория',
+  content: 'Идеи для контента'
+};
+
+const AnalysisDetailView = ({ analysis, onClose }) => (
+  <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+    <DialogHeader>
+      <DialogTitle className="text-2xl font-bold text-gray-800">Анализ: {analysis.category}</DialogTitle>
+      <p className="text-sm text-gray-500">
+        Создано: {format(new Date(analysis.created_date), 'd MMMM yyyy, HH:mm', { locale: ru })}
+      </p>
+    </DialogHeader>
+    <div className="space-y-6 mt-4">
+      {Object.entries(analysis.results).map(([key, answers]) => (
+        <Card key={key} className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+          <CardHeader>
+            <CardTitle>{questionsMap[key] || key}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-3 list-disc list-inside text-gray-700">
+              {answers.map((answer, index) => (
+                <li key={index}>{answer}</li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  </DialogContent>
+);
+
+export default function IdeaBase() {
+  const [analyses, setAnalyses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [selectedAnalysis, setSelectedAnalysis] = useState(null);
+
+  useEffect(() => {
+    loadAnalyses();
+  }, []);
+
+  const loadAnalyses = async () => {
+    setLoading(true);
+    try {
+      const data = await AudienceAnalysis.list("-created_date");
+      setAnalyses(data || []);
+    } catch (error) {
+      console.error("Ошибка загрузки анализов:", error);
+    }
+    setLoading(false);
+  };
+
+  const handleSaveAnalysis = async (analysisData) => {
+    try {
+      await AudienceAnalysis.create(analysisData);
+      setShowCreateDialog(false);
+      loadAnalyses();
+    } catch (error) {
+      console.error("Ошибка сохранения анализа:", error);
+    }
+  };
+
+  const handleDeleteAnalysis = async (id) => {
+    if (window.confirm("Вы уверены, что хотите удалить этот анализ?")) {
+      try {
+        await AudienceAnalysis.delete(id);
+        loadAnalyses();
+      } catch (error) {
+        console.error("Ошибка удаления анализа:", error);
+      }
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+        <CardContent className="p-6">
+          <div className="flex justify-between items-center">
+            <div>
+              <h2 className="text-xl font-bold text-gray-800">База идей</h2>
+              <p className="text-gray-600">Сохраненные анализы аудитории и инсайты для контента.</p>
+            </div>
+            <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+              <DialogTrigger asChild>
+                <Button className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white rounded-2xl clay-button">
+                  <Target className="w-4 h-4 mr-2" />
+                  Новый анализ
+                </Button>
+              </DialogTrigger>
+              <QuickAnalysisDialog onSave={handleSaveAnalysis} onClose={() => setShowCreateDialog(false)} />
+            </Dialog>
+          </div>
+        </CardContent>
+      </Card>
+
+      {loading ? (
+        <div className="text-center py-8 text-gray-500">Загрузка...</div>
+      ) : analyses.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {analyses.map(analysis => (
+            <Card key={analysis.id} className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow group">
+              <CardHeader>
+                <CardTitle className="truncate">{analysis.category}</CardTitle>
+                <p className="text-xs text-gray-500">
+                  {format(new Date(analysis.created_date), 'd MMM yyyy', { locale: ru })}
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {Object.entries(analysis.results).slice(0, 2).map(([key, answers]) => (
+                    <div key={key}>
+                      <h4 className="text-sm font-medium text-gray-600">{questionsMap[key]}</h4>
+                      <p className="text-sm text-gray-500 truncate">{answers[0]}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex justify-end items-center mt-4 pt-4 border-t border-gray-200/50">
+                   <Button variant="ghost" size="icon" className="text-gray-400 hover:text-red-500 rounded-full" onClick={() => handleDeleteAnalysis(analysis.id)}>
+                     <Trash2 className="w-4 h-4" />
+                   </Button>
+                   <Button variant="outline" className="rounded-2xl clay-button" onClick={() => setSelectedAnalysis(analysis)}>
+                     <Eye className="w-4 h-4 mr-2" />
+                     Просмотр
+                   </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+          <CardContent className="p-12 text-center">
+            <div className="w-24 h-24 bg-gradient-to-r from-blue-100 to-purple-100 rounded-full clay-inner mx-auto mb-6 flex items-center justify-center">
+              <Lightbulb className="w-12 h-12 text-gray-400" />
+            </div>
+            <h3 className="text-xl font-semibold text-gray-800 mb-2">Идей пока нет</h3>
+            <p className="text-gray-600 mb-6">
+              Начните с быстрого анализа, чтобы найти инсайты для вашей аудитории.
+            </p>
+            <Button 
+              onClick={() => setShowCreateDialog(true)}
+              className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white rounded-2xl clay-button"
+            >
+              <Target className="w-4 h-4 mr-2" />
+              Провести первый анализ
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={!!selectedAnalysis} onOpenChange={(isOpen) => !isOpen && setSelectedAnalysis(null)}>
+        {selectedAnalysis && <AnalysisDetailView analysis={selectedAnalysis} onClose={() => setSelectedAnalysis(null)} />}
+      </Dialog>
+    </div>
+  );
+}

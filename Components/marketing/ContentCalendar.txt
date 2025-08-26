@@ -1,0 +1,24 @@
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Calendar, Clock, Eye } from "lucide-react";
+
+export default function ContentCalendar({ posts, loading }) {
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-gray-800">
+          <Calendar className="w-5 h-5" />
+          Календарь публикаций
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="text-center py-12 text-gray-500">
+          <Calendar className="w-16 h-16 mx-auto mb-4 opacity-50" />
+          <h3 className="text-lg font-semibold text-gray-700 mb-2">Календарь в разработке</h3>
+          <p>Здесь будет отображаться календарь с запланированными публикациями</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

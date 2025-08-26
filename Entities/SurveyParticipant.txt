@@ -1,0 +1,27 @@
+{
+  "name": "SurveyParticipant",
+  "type": "object",
+  "properties": {
+    "survey_id": {
+      "type": "string",
+      "description": "ID опроса"
+    },
+    "user_id": {
+      "type": "string",
+      "description": "ID приглашенного участника"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "completed"
+      ],
+      "default": "pending",
+      "description": "Статус прохождения опроса"
+    }
+  },
+  "required": [
+    "survey_id",
+    "user_id"
+  ]
+}

@@ -1,0 +1,181 @@
+import React, { useState } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { 
+    DropdownMenu, 
+    DropdownMenuContent, 
+    DropdownMenuItem, 
+    DropdownMenuTrigger 
+} from "@/components/ui/dropdown-menu";
+import { UserPlus, ChevronDown, Trash2, Settings } from 'lucide-react';
+import InviteUserDialog from './InviteUserDialog';
+import { ProjectMember, User } from '@/entities/all';
+
+export default function ManageMembersDialog({ project, projectMembers, onUpdate, onClose }) {
+  const [showInviteDialog, setShowInviteDialog] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+  
+  // Load current user to check permissions
+  React.useEffect(() => {
+    const loadCurrentUser = async () => {
+      try {
+        const user = await User.me();
+        setCurrentUser(user);
+      } catch (error) {
+        console.error("Ошибка загрузки пользователя:", error);
+      }
+    };
+    loadCurrentUser();
+  }, []);
+  
+  const teamColors = [
+    'from-green-400 to-blue-400',
+    'from-purple-400 to-pink-400', 
+    'from-orange-400 to-red-400',
+    'from-blue-400 to-indigo-400',
+    'from-teal-400 to-green-400'
+  ];
+
+  const handleInviteSuccess = () => {
+    setShowInviteDialog(false);
+    onUpdate();
+  };
+
+  const handleRoleChange = async (memberId, newRole) => {
+    try {
+        await ProjectMember.update(memberId, { role: newRole });
+        onUpdate();
+    } catch (error) {
+        console.error("Ошибка изменения роли:", error);
+    }
+  };
+
+  const handleRemoveMember = async (memberId) => {
+    if (confirm("Вы уверены, что хотите удалить этого участника из проекта?")) {
+      try {
+        await ProjectMember.delete(memberId);
+        onUpdate();
+      } catch (error) {
+        console.error("Ошибка удаления участника:", error);
+      }
+    }
+  };
+
+  // Check if current user can invite (only admins and project managers)
+  const canInvite = currentUser && (
+    currentUser.id === project?.manager_id || 
+    projectMembers.some(m => m.user_id === currentUser.id && m.role === 'admin')
+  );
+
+  const roleLabels = {
+    admin: 'Администратор',
+    member: 'Участник',
+    viewer: 'Наблюдатель'
+  };
+
+  const roleColors = {
+    admin: 'text-purple-700 bg-purple-100',
+    member: 'text-blue-700 bg-blue-100', 
+    viewer: 'text-gray-700 bg-gray-100'
+  };
+
+  return (
+    <>
+      <DialogContent className="sm:max-w-2xl bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-bold text-gray-800">
+            Участники проекта «{project?.title}»
+          </DialogTitle>
+        </DialogHeader>
+        <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto">
+          {projectMembers.map((member, index) => (
+            <div key={member.id} className="flex items-center justify-between p-4 bg-white/40 rounded-2xl clay-inner">
+              <div className="flex items-center gap-3">
+                <div 
+                  className={`w-12 h-12 bg-gradient-to-r ${teamColors[index % teamColors.length]} rounded-full clay-shadow flex items-center justify-center flex-shrink-0`}
+                >
+                  <span className="text-white font-bold text-sm">
+                    {member.user_data?.full_name?.split(' ').map(n => n[0]).join('') || '?'}
+                  </span>
+                </div>
+                <div>
+                  <p className="font-medium text-gray-800">{member.user_data.full_name}</p>
+                  <p className="text-sm text-gray-500">{member.user_data.email}</p>
+                  <div className={`inline-block px-2 py-1 rounded-full text-xs font-medium mt-1 ${roleColors[member.role]}`}>
+                    {roleLabels[member.role]}
+                  </div>
+                </div>
+              </div>
+              
+              <div className="flex items-center gap-2">
+                {member.role !== 'admin' && !member.id.startsWith('manager-') && canInvite ? (
+                  <>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="flex items-center gap-1 hover:bg-white/50 rounded-xl">
+                                <Settings className="w-4 h-4" />
+                                <ChevronDown className="w-4 h-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                            <DropdownMenuItem onClick={() => handleRoleChange(member.id, 'admin')}>
+                                Сделать администратором
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleRoleChange(member.id, 'member')}>
+                                Сделать участником
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleRoleChange(member.id, 'viewer')}>
+                                Сделать наблюдателем
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      onClick={() => handleRemoveMember(member.id)}
+                      className="text-red-500 hover:bg-red-50 hover:text-red-700 rounded-xl"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </>
+                ) : (
+                  <div className="text-sm text-purple-600 font-medium px-3 py-1 bg-purple-50 rounded-xl">
+                    {member.id.startsWith('manager-') ? 'Создатель' : 'Администратор'}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          
+          {projectMembers.length === 0 && (
+            <div className="text-center py-8">
+              <UserPlus className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+              <p className="text-gray-500 mb-4">В проекте пока нет участников.</p>
+            </div>
+          )}
+        </div>
+        
+        <div className="flex justify-between items-center pt-4 border-t">
+            <Button onClick={onClose} variant="outline" className="rounded-2xl">
+              Закрыть
+            </Button>
+            {canInvite && (
+              <Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
+                  <DialogTrigger asChild>
+                      <Button className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600 text-white rounded-2xl">
+                          <UserPlus className="w-4 h-4 mr-2" />
+                          Пригласить участника
+                      </Button>
+                  </DialogTrigger>
+                   <InviteUserDialog 
+                      projects={[project]}
+                      selectedProject={project}
+                      onSubmit={handleInviteSuccess}
+                  />
+              </Dialog>
+            )}
+        </div>
+      </DialogContent>
+    </>
+  );
+}

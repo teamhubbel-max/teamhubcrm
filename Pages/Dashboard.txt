@@ -1,0 +1,130 @@
+
+import React, { useState, useEffect } from "react";
+import { Project, Task, User, ProjectMember } from "@/entities/all"; // Added ProjectMember
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { 
+  Plus, 
+  TrendingUp, 
+  Clock, 
+  CheckCircle, 
+  AlertTriangle,
+  Users,
+  Calendar,
+  Target
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+import StatCard from "../components/dashboard/StatCard";
+import RecentProjects from "../components/dashboard/RecentProjects";
+import TasksOverview from "../components/dashboard/TasksOverview";
+import TeamActivity from "../components/dashboard/TeamActivity";
+
+export default function Dashboard() {
+  const [projects, setProjects] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadDashboardData();
+  }, []);
+
+  const loadDashboardData = async () => {
+    setLoading(true);
+    try {
+      const currentUser = await User.me();
+      
+      const [allProjects, tasksData, projectMemberships] = await Promise.all([
+        Project.list("-created_date", 10),
+        Task.list("-created_date", 10),
+        ProjectMember.filter({ user_id: currentUser.id })
+      ]);
+      
+      // Фильтруем проекты: показываем только те, где пользователь является создателем или участником
+      const userProjectIds = new Set([
+        // Проекты, где пользователь - создатель (manager_id = user.id)
+        ...allProjects.filter(p => p.manager_id === currentUser.id).map(p => p.id),
+        // Проекты, где пользователь - участник (через ProjectMember)
+        ...projectMemberships.map(pm => pm.project_id)
+      ]);
+      
+      const userProjects = allProjects.filter(project => userProjectIds.has(project.id));
+      
+      setProjects(userProjects || []);
+      setTasks(tasksData || []);
+    } catch (error) {
+      console.error("Ошибка загрузки данных:", error);
+      setProjects([]);
+      setTasks([]);
+    }
+    setLoading(false);
+  };
+
+  const activeProjects = projects.filter(p => p.status === 'active').length;
+  const completedTasks = tasks.filter(t => t.status === 'completed').length;
+  const pendingTasks = tasks.filter(t => ['todo', 'in_progress'].includes(t.status)).length;
+
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">
+            Добро пожаловать в HermesTeam! 👋
+          </h1>
+          <p className="text-gray-600">
+            Сегодня {format(new Date(), 'd MMMM yyyy', { locale: ru })}
+          </p>
+        </div>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <StatCard
+          title="Активные проекты"
+          value={activeProjects}
+          icon={Target}
+          color="purple"
+          change="+12%"
+        />
+        <StatCard
+          title="Выполненные задачи"
+          value={completedTasks}
+          icon={CheckCircle}
+          color="green"
+          change="+8%"
+        />
+        <StatCard
+          title="Задачи в работе"
+          value={pendingTasks}
+          icon={Clock}
+          color="orange"
+          change="-5%"
+        />
+        <StatCard
+          title="Участники команды"
+          value="12"
+          icon={Users}
+          color="blue"
+          change="+2"
+        />
+      </div>
+
+      {/* Main Content */}
+      <div className="grid lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 space-y-8">
+          <RecentProjects projects={projects.slice(0, 6)} loading={loading} />
+          <TasksOverview tasks={tasks.slice(0, 8)} loading={loading} />
+        </div>
+        
+        <div>
+          <TeamActivity />
+        </div>
+      </div>
+    </div>
+  );
+}

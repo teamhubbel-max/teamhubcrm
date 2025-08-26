@@ -1,0 +1,29 @@
+{
+  "name": "ProjectMember",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "description": "ID проекта"
+    },
+    "user_id": {
+      "type": "string",
+      "description": "ID пользователя"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "admin",
+        "member",
+        "viewer"
+      ],
+      "default": "member",
+      "description": "Роль пользователя в проекте"
+    }
+  },
+  "required": [
+    "project_id",
+    "user_id",
+    "role"
+  ]
+}

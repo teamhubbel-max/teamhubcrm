@@ -1,0 +1,44 @@
+{
+  "name": "ProjectTemplate",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Название шаблона"
+    },
+    "description": {
+      "type": "string",
+      "description": "Описание шаблона"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "development",
+        "marketing",
+        "design",
+        "research",
+        "other"
+      ],
+      "default": "other",
+      "description": "Категория шаблона"
+    },
+    "template_data": {
+      "type": "object",
+      "description": "Данные шаблона (структура проекта, задачи, этапы)"
+    },
+    "is_public": {
+      "type": "boolean",
+      "default": false,
+      "description": "Доступен ли шаблон всем пользователям"
+    },
+    "usage_count": {
+      "type": "number",
+      "default": 0,
+      "description": "Количество использований шаблона"
+    }
+  },
+  "required": [
+    "name",
+    "template_data"
+  ]
+}

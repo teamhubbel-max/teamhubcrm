@@ -1,0 +1,194 @@
+
+import React from 'react';
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { 
+  Calendar,
+  User,
+  Clock,
+  CheckCircle,
+  AlertCircle,
+  MoreHorizontal,
+  Target,
+  ListTodo,
+  CheckSquare,
+} from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+const statusConfig = {
+  todo: { 
+    icon: Clock, 
+    color: 'text-gray-500', 
+    bg: 'bg-gray-100', 
+    label: 'К выполнению',
+    borderColor: 'border-l-gray-400'
+  },
+  in_progress: { 
+    icon: Clock, 
+    color: 'text-blue-500', 
+    bg: 'bg-blue-100', 
+    label: 'В работе',
+    borderColor: 'border-l-blue-400'
+  },
+  review: { 
+    icon: AlertCircle, 
+    color: 'text-orange-500', 
+    bg: 'bg-orange-100', 
+    label: 'На проверке',
+    borderColor: 'border-l-orange-400'
+  },
+  completed: { 
+    icon: CheckCircle, 
+    color: 'text-green-500', 
+    bg: 'bg-green-100', 
+    label: 'Завершено',
+    borderColor: 'border-l-green-400'
+  },
+  cancelled: { 
+    icon: AlertCircle, 
+    color: 'text-red-500', 
+    bg: 'bg-red-100', 
+    label: 'Отменено',
+    borderColor: 'border-l-red-400'
+  }
+};
+
+const priorityConfig = {
+  low: { bg: 'bg-gray-100', text: 'text-gray-700', label: 'Низкий' },
+  medium: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Средний' },
+  high: { bg: 'bg-orange-100', text: 'text-orange-700', label: 'Высокий' },
+  urgent: { bg: 'bg-red-100', text: 'text-red-700', label: 'Срочный' }
+};
+
+export default function TaskCard({ task, project, onUpdate, viewMode = "card", onClick }) {
+  const status = statusConfig[task.status] || statusConfig.todo;
+  const priority = priorityConfig[task.priority] || priorityConfig.medium;
+  const StatusIcon = status.icon;
+
+  const isOverdue = task.due_date && new Date(task.due_date) < new Date() && task.status !== 'completed';
+
+  const checklistProgress = task.checklist?.length > 0 ? 
+      `${task.checklist.filter(i => i.is_completed).length}/${task.checklist.length}` : null;
+
+  if (viewMode === "list") {
+    return (
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow hover:shadow-lg transition-all duration-300 cursor-pointer" onClick={() => onClick(task)}>
+        <CardContent className="p-4">
+          <div className={`border-l-4 ${status.borderColor} pl-4`}>
+            <div className="flex items-start justify-between mb-3">
+              <div className="flex-1">
+                <h4 className="font-semibold text-gray-800 mb-1 line-clamp-1">{task.title}</h4>
+                <p className="text-gray-600 text-sm line-clamp-2 mb-2">{task.description}</p>
+                
+                <div className="flex items-center gap-3 text-sm text-gray-500">
+                  {project && (
+                    <div className="flex items-center gap-1">
+                      <Target className="w-3 h-3" />
+                      <span>{project.title}</span>
+                    </div>
+                  )}
+                  
+                  {task.due_date && (
+                    <div className={`flex items-center gap-1 ${isOverdue ? 'text-red-600' : ''}`}>
+                      <Calendar className="w-3 h-3" />
+                      <span>{format(new Date(task.due_date), 'd MMM', { locale: ru })}</span>
+                    </div>
+                  )}
+                  
+                  {task.assignee_id && (
+                    <div className="flex items-center gap-1">
+                      <User className="w-3 h-3" />
+                      <span>Исполнитель</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              
+              <div className="flex items-center gap-2 ml-4">
+                {checklistProgress && (
+                  <Badge variant="outline" className="flex items-center gap-1 border-0 bg-gray-100/80">
+                    <CheckSquare className="w-3 h-3" />
+                    {checklistProgress}
+                  </Badge>
+                )}
+                <Badge className={`${status.bg} ${status.color} border-0`}>
+                  <StatusIcon className="w-3 h-3 mr-1" />
+                  {status.label}
+                </Badge>
+                <Badge variant="outline" className={`${priority.bg} ${priority.text} border-0`}>
+                  {priority.label}
+                </Badge>
+                <Button variant="ghost" size="icon" className="text-gray-400 hover:bg-white/50 rounded-full">
+                  <MoreHorizontal className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow hover:shadow-lg transition-all duration-300 group cursor-pointer" onClick={() => onClick(task)}>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Badge className={`${priority.bg} ${priority.text} border-0 text-xs`}>
+              {priority.label}
+            </Badge>
+            {isOverdue && (
+              <Badge className="bg-red-100 text-red-700 border-0 text-xs">
+                Просрочено
+              </Badge>
+            )}
+          </div>
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            className="opacity-0 group-hover:opacity-100 text-gray-400 hover:bg-white/50 rounded-full transition-opacity"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </Button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <h4 className="font-semibold text-gray-800 mb-1 line-clamp-2">{task.title}</h4>
+            <p className="text-gray-600 text-sm line-clamp-3">{task.description}</p>
+          </div>
+
+          {project && (
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <Target className="w-3 h-3" />
+              <span className="truncate">{project.title}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-sm text-gray-500 pt-2 border-t border-gray-200/50">
+            <Badge className={`${status.bg} ${status.color} border-0`}>
+              <StatusIcon className="w-3 h-3 mr-1" />
+              {status.label}
+            </Badge>
+
+            {checklistProgress && (
+              <div className="flex items-center gap-1">
+                <CheckSquare className="w-3 h-3" />
+                <span>{checklistProgress}</span>
+              </div>
+            )}
+            
+            {task.due_date && (
+              <div className={`flex items-center gap-1 ${isOverdue ? 'text-red-600' : ''}`}>
+                <Calendar className="w-3 h-3" />
+                <span>{format(new Date(task.due_date), 'd MMM', { locale: ru })}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

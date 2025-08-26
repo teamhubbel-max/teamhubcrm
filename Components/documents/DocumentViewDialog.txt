@@ -1,0 +1,233 @@
+import React, { useState } from 'react';
+import {
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { 
+  FileText, 
+  Calendar, 
+  User, 
+  Target, 
+  Edit, 
+  X, 
+  ExternalLink,
+  Share2,
+  Download,
+  Eye,
+  Maximize2
+} from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+import DocumentEditor from "./DocumentEditor";
+
+const categoryConfig = {
+  requirements: { bg: 'bg-blue-100', text: 'text-blue-800', label: 'Требования' },
+  design: { bg: 'bg-pink-100', text: 'text-pink-800', label: 'Дизайн' },
+  technical: { bg: 'bg-gray-100', text: 'text-gray-800', label: 'Техническая' },
+  testing: { bg: 'bg-orange-100', text: 'text-orange-800', label: 'Тестирование' },
+  meeting_notes: { bg: 'bg-purple-100', text: 'text-purple-800', label: 'Совещания' },
+  other: { bg: 'bg-green-100', text: 'text-green-800', label: 'Прочее' }
+};
+
+const accessLevelConfig = {
+  public: { bg: 'bg-green-100', text: 'text-green-800', label: 'Публичный' },
+  team: { bg: 'bg-blue-100', text: 'text-blue-800', label: 'Команда' },
+  private: { bg: 'bg-red-100', text: 'text-red-800', label: 'Приватный' }
+};
+
+export default function DocumentViewDialog({ document, project, onEdit, onClose }) {
+  const [showFullEditor, setShowFullEditor] = useState(false);
+  
+  const category = categoryConfig[document.category] || categoryConfig.other;
+  const access = accessLevelConfig[document.access_level] || accessLevelConfig.team;
+
+  const handleOpenInFullEditor = () => {
+    setShowFullEditor(true);
+  };
+
+  const handleOpenExternal = () => {
+    if (document.file_url) {
+      window.open(document.file_url, '_blank');
+    }
+  };
+
+  if (showFullEditor) {
+    return (
+      <DocumentEditor
+        document={document}
+        onSave={() => {
+          setShowFullEditor(false);
+          onEdit(document); // Обновляем документ
+        }}
+        onClose={() => setShowFullEditor(false)}
+      />
+    );
+  }
+
+  return (
+    <DialogContent className="sm:max-w-4xl bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow max-h-[90vh]">
+      <DialogHeader className="flex flex-row items-center justify-between">
+        <div className="flex items-center gap-4">
+          <div className="p-3 rounded-2xl bg-gradient-to-r from-blue-400/20 to-blue-500/20 clay-inner">
+            <FileText className="w-6 h-6 text-blue-600" />
+          </div>
+          <div>
+            <DialogTitle className="text-xl font-bold text-gray-800 text-left">
+              {document.title}
+            </DialogTitle>
+            <div className="flex items-center gap-2 mt-1">
+              <Badge className={`${category.bg} ${category.text} border-0 text-xs`}>
+                {category.label}
+              </Badge>
+              <Badge variant="outline" className={`${access.bg} ${access.text} border-0 text-xs`}>
+                {access.label}
+              </Badge>
+              {document.version && (
+                <Badge variant="outline" className="border-gray-200 text-xs">
+                  v{document.version}
+                </Badge>
+              )}
+            </div>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-2">
+          {document.type === 'text' && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenInFullEditor}
+              className="rounded-2xl clay-button"
+            >
+              <Maximize2 className="w-4 h-4 mr-2" />
+              Полный редактор
+            </Button>
+          )}
+          
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onEdit(document)}
+            className="rounded-2xl clay-button"
+          >
+            <Edit className="w-4 h-4 mr-2" />
+            Редактировать
+          </Button>
+          
+          {document.file_url && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenExternal}
+              className="rounded-2xl clay-button"
+            >
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Открыть
+            </Button>
+          )}
+          
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            className="text-gray-400 hover:bg-white/50 rounded-full"
+          >
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+      </DialogHeader>
+
+      <div className="space-y-6 mt-6">
+        {/* Document metadata */}
+        <div className="flex items-center gap-6 text-sm text-gray-500 border-b border-gray-200 pb-4">
+          {project && (
+            <div className="flex items-center gap-1">
+              <Target className="w-4 h-4" />
+              <span>{project.title}</span>
+            </div>
+          )}
+          
+          <div className="flex items-center gap-1">
+            <Calendar className="w-4 h-4" />
+            <span>{format(new Date(document.created_date), 'd MMMM yyyy, HH:mm', { locale: ru })}</span>
+          </div>
+          
+          <div className="flex items-center gap-1">
+            <User className="w-4 h-4" />
+            <span>{document.created_by || 'Неизвестный автор'}</span>
+          </div>
+
+          {document.file_name && (
+            <div className="flex items-center gap-1">
+              <FileText className="w-4 h-4" />
+              <span>Исходный файл: {document.file_name}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Document content */}
+        <ScrollArea className="h-[60vh] w-full">
+          <div className="pr-4">
+            {document.type === 'text' && document.content ? (
+              <div className="prose max-w-none">
+                <div 
+                  className="whitespace-pre-wrap text-gray-700 leading-relaxed"
+                  style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
+                >
+                  {document.content}
+                </div>
+              </div>
+            ) : document.type === 'file' && document.file_name ? (
+              <div className="text-center py-12">
+                <FileText className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+                <h3 className="text-lg font-semibold text-gray-800 mb-2">{document.file_name}</h3>
+                <p className="text-gray-600 mb-4">
+                  {document.file_size && `Размер: ${Math.round(document.file_size / 1024)} KB`}
+                </p>
+                {document.file_url && (
+                  <div className="space-y-2">
+                    <Button 
+                      onClick={handleOpenExternal}
+                      className="bg-blue-500 hover:bg-blue-600 text-white rounded-xl mr-2"
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      Скачать файл
+                    </Button>
+                    {['pdf', 'txt', 'docx', 'xlsx'].some(ext => document.file_name.toLowerCase().includes(ext)) && (
+                      <div className="text-sm text-gray-500 mt-2">
+                        <p>💡 Совет: Загрузите файл заново, чтобы извлечь текст для редактирования</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : document.type === 'link' && document.file_url ? (
+              <div className="text-center py-12">
+                <ExternalLink className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+                <h3 className="text-lg font-semibold text-gray-800 mb-2">Внешняя ссылка</h3>
+                <p className="text-gray-600 mb-4 break-all">{document.file_url}</p>
+                <Button 
+                  onClick={handleOpenExternal}
+                  className="bg-purple-500 hover:bg-purple-600 text-white rounded-xl"
+                >
+                  <ExternalLink className="w-4 h-4 mr-2" />
+                  Перейти по ссылке
+                </Button>
+              </div>
+            ) : (
+              <div className="text-center py-12 text-gray-500">
+                <FileText className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                <p>Контент документа недоступен</p>
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
+    </DialogContent>
+  );
+}

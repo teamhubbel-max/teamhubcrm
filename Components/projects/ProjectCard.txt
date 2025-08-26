@@ -1,0 +1,252 @@
+
+import React from 'react';
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { 
+  DropdownMenu, 
+  DropdownMenuContent, 
+  DropdownMenuItem, 
+  DropdownMenuTrigger 
+} from "@/components/ui/dropdown-menu";
+import { 
+  Calendar, 
+  Users, 
+  MoreHorizontal,
+  Clock,
+  Target,
+  UserPlus,
+  Settings,
+  Archive
+} from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+import { Link } from 'react-router-dom'; 
+import { createPageUrl } from '@/utils';
+import { Project } from '@/entities/all';
+
+const statusConfig = {
+  planning: { 
+    bg: 'bg-yellow-100', 
+    text: 'text-yellow-800', 
+    label: 'Планирование',
+    color: '#F59E0B'
+  },
+  active: { 
+    bg: 'bg-green-100', 
+    text: 'text-green-800', 
+    label: 'Активный',
+    color: '#10B981'
+  },
+  completed: { 
+    bg: 'bg-blue-100', 
+    text: 'text-blue-800', 
+    label: 'Завершён',
+    color: '#3B82F6'
+  },
+  paused: { 
+    bg: 'bg-gray-100', 
+    text: 'text-gray-800', 
+    label: 'Приостановлен',
+    color: '#6B7280'
+  },
+  archived: { 
+    bg: 'bg-red-100', 
+    text: 'text-red-800', 
+    label: 'Архивирован',
+    color: '#EF4444'
+  }
+};
+
+const priorityConfig = {
+  low: { bg: 'bg-gray-100', text: 'text-gray-700', label: 'Низкий' },
+  medium: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Средний' },
+  high: { bg: 'bg-orange-100', text: 'text-orange-700', label: 'Высокий' },
+  urgent: { bg: 'bg-red-100', text: 'text-red-700', label: 'Срочный' }
+};
+
+export default function ProjectCard({ project, viewMode, onUpdate, onInvite, overdueTasks, tasksInProgress }) {
+  const status = statusConfig[project.status] || statusConfig.planning;
+  const priority = priorityConfig[project.priority] || priorityConfig.medium;
+  
+  const projectColor = project.color || status.color;
+  const progress = project.progress || 0;
+  
+  const handleArchive = async (e) => {
+    e.stopPropagation();
+    try {
+      await Project.update(project.id, { status: 'archived' });
+      onUpdate();
+    } catch (error) {
+      console.error("Не удалось архивировать проект:", error);
+    }
+  };
+
+  const menuItems = (
+    <DropdownMenuContent onClick={(e) => e.stopPropagation()}>
+      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onInvite(project); }}>
+        <UserPlus className="mr-2 h-4 w-4" />
+        <span>Пригласить</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild>
+        <Link to={createPageUrl(`project-detail?projectId=${project.id}`)} className="w-full" onClick={(e) => e.stopPropagation()}>
+          <Settings className="mr-2 h-4 w-4" />
+          <span>Открыть проект</span>
+        </Link>
+      </DropdownMenuItem>
+      {project.status !== 'archived' && (
+        <DropdownMenuItem onClick={handleArchive}>
+          <Archive className="mr-2 h-4 w-4" />
+          <span>Архивировать</span>
+        </DropdownMenuItem>
+      )}
+    </DropdownMenuContent>
+  );
+
+  if (viewMode === 'list') {
+    return (
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow hover:shadow-lg transition-all duration-300">
+        <CardContent className="p-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4 flex-1">
+              <div 
+                className="w-4 h-16 rounded-full clay-shadow"
+                style={{ backgroundColor: projectColor }}
+              />
+              
+              <div className="flex-1">
+                <div className="flex items-center gap-3 mb-2">
+                  <Link 
+                    to={createPageUrl(`ProjectDetail?projectId=${project.id}`)}
+                    className="text-lg font-semibold text-gray-800 hover:text-purple-600 transition-colors"
+                  >
+                    {project.title}
+                  </Link>
+                  <Badge className={`${status.bg} ${status.text} border-0`}>
+                    {status.label}
+                  </Badge>
+                  <Badge variant="outline" className={`${priority.bg} ${priority.text} border-0`}>
+                    {priority.label}
+                  </Badge>
+                </div>
+                
+                <p className="text-gray-600 text-sm mb-3 line-clamp-1">{project.description}</p>
+                
+                <div className="flex items-center gap-6 text-sm text-gray-500">
+                  {project.start_date && (
+                    <div className="flex items-center gap-1">
+                      <Calendar className="w-4 h-4" />
+                      <span>{format(new Date(project.start_date), 'd MMM yyyy', { locale: ru })}</span>
+                    </div>
+                  )}
+                  
+                  <div className="flex items-center gap-1">
+                    <Users className="w-4 h-4" />
+                    <span>{project.team_members?.length || 0} участников</span>
+                  </div>
+                  
+                  <div className="flex items-center gap-1">
+                    <Target className="w-4 h-4" />
+                    <span>{progress}% выполнено</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-3">
+              <div className="w-32">
+                <Progress value={progress} className="h-2" />
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="text-gray-400 hover:bg-white/50 rounded-full" onClick={(e) => e.stopPropagation()}>
+                    <MoreHorizontal className="w-4 h-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                {menuItems}
+              </DropdownMenu>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow hover:shadow-lg transition-all duration-300 group cursor-pointer">
+      <Link to={createPageUrl(`project-detail?projectId=${project.id}`)} className="block">
+        <CardContent className="p-6">
+          <div className="flex items-start justify-between mb-4">
+            <div 
+              className="w-12 h-12 rounded-2xl clay-shadow flex items-center justify-center"
+              style={{ backgroundColor: projectColor }}
+            >
+              <Target className="w-6 h-6 text-white" />
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="opacity-0 group-hover:opacity-100 text-gray-400 hover:bg-white/50 rounded-full transition-opacity z-10"
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              {menuItems}
+            </DropdownMenu>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <h3 className="text-lg font-semibold text-gray-800 hover:text-purple-600 transition-colors mb-2 line-clamp-1 block">
+                {project.title}
+              </h3>
+              <p className="text-gray-600 text-sm line-clamp-2">{project.description}</p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge className={`${status.bg} ${status.text} border-0`}>
+                {status.label}
+              </Badge>
+              <Badge variant="outline" className={`${priority.bg} ${priority.text} border-0`}>
+                {priority.label}
+              </Badge>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm text-gray-600">
+                <span>Прогресс</span>
+                <span>{progress}%</span>
+              </div>
+              <Progress value={progress} className="h-2" />
+            </div>
+
+            <div className="flex items-center justify-between text-sm text-gray-500 pt-2 border-t border-gray-200/50">
+              <div className="flex items-center gap-1">
+                <Users className="w-4 h-4" />
+                <span>{project.team_members?.length || 0}</span>
+              </div>
+              
+              {project.start_date && (
+                <div className="flex items-center gap-1">
+                  <Calendar className="w-4 h-4" />
+                  <span>{format(new Date(project.start_date), 'd MMM', { locale: ru })}</span>
+                </div>
+              )}
+              
+              {project.end_date && (
+                <div className="flex items-center gap-1">
+                  <Clock className="w-4 h-4" />
+                  <span>{format(new Date(project.end_date), 'd MMM', { locale: ru })}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Link>
+    </Card>
+  );
+}

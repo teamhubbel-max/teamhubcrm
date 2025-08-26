@@ -1,0 +1,40 @@
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+export default function ActivityFeedView({ activityLogs }) {
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+      <CardHeader>
+        <CardTitle className="text-xl font-bold text-gray-800">История проекта</CardTitle>
+      </CardHeader>
+      <CardContent className="p-6">
+        {activityLogs.length > 0 ? (
+          <div className="space-y-4">
+            {activityLogs.map((log) => (
+              <div key={log.id} className="flex items-start gap-4">
+                 <div className="w-10 h-10 bg-gradient-to-r from-purple-400 to-blue-400 rounded-full flex items-center justify-center flex-shrink-0 clay-shadow">
+                    <span className="text-white font-bold text-sm">
+                      {log.user_name?.split(' ').map(n => n[0]).join('').substring(0,2) || '?'}
+                    </span>
+                  </div>
+                <div className="flex-1">
+                    <p className="text-sm text-gray-800">
+                        <span className="font-medium text-gray-900">{log.user_name}</span> {log.action_description}{" "}
+                        <span className="font-medium text-blue-600">{log.target_name}</span>
+                    </p>
+                    <span className="text-gray-500 text-xs">
+                        {format(new Date(log.created_date), "dd MMMM yyyy, HH:mm", { locale: ru })}
+                    </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-center text-gray-500 py-8">Пока нет активности по проекту.</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

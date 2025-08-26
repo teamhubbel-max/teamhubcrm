@@ -1,0 +1,18 @@
+{
+  "name": "AudienceAnalysis",
+  "type": "object",
+  "properties": {
+    "category": {
+      "type": "string",
+      "description": "Категория товаров или услуг, для которой проводился анализ"
+    },
+    "results": {
+      "type": "object",
+      "description": "Результаты анализа в формате JSON (вопросы и ответы)"
+    }
+  },
+  "required": [
+    "category",
+    "results"
+  ]
+}

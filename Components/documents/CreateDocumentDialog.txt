@@ -1,0 +1,446 @@
+
+import React, { useState, useEffect } from 'react';
+import { UploadFile, ExtractDataFromUploadedFile } from "@/integrations/Core";
+import { DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Upload, FileText, ExternalLink, Loader2, FileIcon } from "lucide-react";
+
+const categoryOptions = [
+  { value: 'requirements', label: 'Требования' },
+  { value: 'design', label: 'Дизайн' },
+  { value: 'technical', label: 'Техническая документация' },
+  { value: 'testing', label: 'Тестирование' },
+  { value: 'meeting_notes', label: 'Протоколы совещаний' },
+  { value: 'other', label: 'Прочее' }
+];
+
+const accessLevelOptions = [
+  { value: 'public', label: 'Публичный' },
+  { value: 'team', label: 'Команда' },
+  { value: 'private', label: 'Приватный' }
+];
+
+const defaultFormData = {
+  title: '',
+  content: '',
+  type: 'text',
+  project_id: '',
+  category: 'other',
+  version: '1.0',
+  access_level: 'team',
+  file_url: '',
+  file_name: '',
+  file_size: null
+};
+
+export default function CreateDocumentDialog({ projects, onSubmit, onClose, document, isEditing }) {
+  const [activeTab, setActiveTab] = useState('text');
+  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  
+  const [formData, setFormData] = useState(defaultFormData);
+
+  useEffect(() => {
+    if (isEditing && document) {
+      setFormData({
+        title: document.title || '',
+        content: document.content || '',
+        type: document.type || 'text',
+        project_id: document.project_id || '',
+        category: document.category || 'other',
+        version: document.version || '1.0',
+        access_level: document.access_level || 'team',
+        file_url: document.file_url || '',
+        file_name: document.file_name || '',
+        file_size: document.file_size || null
+      });
+      setActiveTab(document.type || 'text');
+    } else {
+      setFormData(defaultFormData);
+      setActiveTab('text');
+    }
+  }, [isEditing, document]);
+
+  const handleFileUpload = async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    setUploading(true);
+    setExtracting(false); // Reset extracting state
+    setFormData(prev => ({
+      ...prev,
+      file_url: '',
+      file_name: '',
+      file_size: null,
+      content: '', // Clear content for new upload
+      type: 'file' // Default to file type
+    }));
+
+    try {
+      const { file_url } = await UploadFile({ file });
+      
+      // Get file extension
+      const fileExtension = file.name.split('.').pop().toLowerCase();
+      
+      // For simple text files (TXT, MD), attempt to load content directly
+      if (fileExtension === 'txt' || fileExtension === 'md') {
+        setExtracting(true);
+        try {
+          const response = await fetch(file_url);
+          if (response.ok) {
+            const textContent = await response.text();
+            setFormData(prev => ({
+              ...prev,
+              type: 'text',
+              content: textContent,
+              file_url,
+              file_name: file.name,
+              file_size: file.size
+            }));
+            setActiveTab('text');
+            setExtracting(false);
+            setUploading(false);
+            return; // Exit here as file handled
+          } else {
+            console.warn(`Не удалось загрузить текст напрямую из ${fileExtension} файла. Статус: ${response.status}`);
+          }
+        } catch (error) {
+          console.warn("Ошибка при прямой загрузке текста:", error);
+        } finally {
+          setExtracting(false);
+        }
+      }
+      
+      // Check if text extraction is supported via Core integration for other formats
+      const supportedForExtraction = ['pdf', 'docx', 'xlsx', 'csv'];
+      
+      if (supportedForExtraction.includes(fileExtension)) {
+        setExtracting(true);
+        try {
+          // Extract text content from the file
+          const extractionResult = await ExtractDataFromUploadedFile({
+            file_url: file_url,
+            json_schema: {
+              type: "object",
+              properties: {
+                content: {
+                  type: "string",
+                  description: "Полное текстовое содержимое документа"
+                }
+              }
+            }
+          });
+
+          if (extractionResult.status === 'success' && extractionResult.output && extractionResult.output.content) {
+            // Convert to editable text document
+            setFormData(prev => ({
+              ...prev,
+              type: 'text', // Make it text for editing
+              content: extractionResult.output.content,
+              file_url,
+              file_name: file.name,
+              file_size: file.size
+            }));
+            setActiveTab('text');
+          } else {
+            // If extraction fails or no content, save as a regular file
+            setFormData(prev => ({
+              ...prev,
+              type: 'file',
+              file_url,
+              file_name: file.name,
+              file_size: file.size,
+              content: '' // Ensure content is cleared if it's a file
+            }));
+            setActiveTab('file');
+            alert(`Не удалось извлечь текст из файла "${file.name}". Файл будет сохранен как вложение.`);
+          }
+        } catch (extractError) {
+          console.error("Ошибка извлечения текста:", extractError);
+          // In case of extraction error, save as a regular file
+          setFormData(prev => ({
+            ...prev,
+            type: 'file',
+            file_url,
+            file_name: file.name,
+            file_size: file.size,
+            content: '' // Ensure content is cleared if it's a file
+          }));
+          setActiveTab('file');
+          alert(`Произошла ошибка при извлечении текста из файла "${file.name}". Файл будет сохранен как вложение.`);
+        } finally {
+          setExtracting(false);
+        }
+      } else {
+        // For unsupported formats or if TXT/MD direct load failed, save as a regular file
+        setFormData(prev => ({
+          ...prev,
+          type: 'file',
+          file_url,
+          file_name: file.name,
+          file_size: file.size,
+          content: '' // Ensure content is cleared if it's a file
+        }));
+        setActiveTab('file');
+      }
+    } catch (error) {
+      console.error("Ошибка загрузки файла:", error);
+      alert("Ошибка при загрузке файла. Пожалуйста, попробуйте еще раз.");
+      setFormData(defaultFormData); // Reset form data on general upload error
+    }
+    setUploading(false);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await onSubmit({
+        ...formData,
+        type: isEditing ? formData.type : activeTab
+      });
+    } catch (error) {
+      console.error("Ошибка сохранения документа:", error);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <DialogContent className="sm:max-w-2xl bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+      <DialogHeader>
+        <DialogTitle className="text-xl font-bold text-gray-800">
+          {isEditing ? 'Редактировать документ' : 'Создать новый документ'}
+        </DialogTitle>
+      </DialogHeader>
+      
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
+        <TabsList className="grid w-full grid-cols-3 bg-gray-100 rounded-2xl">
+          <TabsTrigger value="text" className="rounded-xl" disabled={isEditing && activeTab !== 'text'}>
+            <FileText className="w-4 h-4 mr-2" />
+            Текст
+          </TabsTrigger>
+          <TabsTrigger value="file" className="rounded-xl" disabled={isEditing && activeTab !== 'file'}>
+            <Upload className="w-4 h-4 mr-2" />
+            Файл
+          </TabsTrigger>
+          <TabsTrigger value="link" className="rounded-xl" disabled={isEditing && activeTab !== 'link'}>
+            <ExternalLink className="w-4 h-4 mr-2" />
+            Ссылка
+          </TabsTrigger>
+        </TabsList>
+
+        <form onSubmit={handleSubmit} className="space-y-6 mt-6">
+          {/* Common fields */}
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="title" className="text-gray-700 font-medium">Название документа *</Label>
+              <Input
+                id="title"
+                value={formData.title}
+                onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
+                placeholder="Введите название документа..."
+                required
+                className="bg-white/60 clay-inner border-0 rounded-2xl"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-gray-700 font-medium">Проект</Label>
+                <Select 
+                  value={formData.project_id} 
+                  onValueChange={(value) => setFormData(prev => ({ ...prev, project_id: value }))}
+                >
+                  <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                    <SelectValue placeholder="Выберите проект" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projects.map(project => (
+                      <SelectItem key={project.id} value={project.id}>
+                        {project.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-gray-700 font-medium">Категория</Label>
+                <Select 
+                  value={formData.category} 
+                  onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}
+                >
+                  <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categoryOptions.map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="version" className="text-gray-700 font-medium">Версия</Label>
+                <Input
+                  id="version"
+                  value={formData.version}
+                  onChange={(e) => setFormData(prev => ({ ...prev, version: e.target.value }))}
+                  placeholder="1.0"
+                  className="bg-white/60 clay-inner border-0 rounded-2xl"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-gray-700 font-medium">Уровень доступа</Label>
+                <Select 
+                  value={formData.access_level} 
+                  onValueChange={(value) => setFormData(prev => ({ ...prev, access_level: value }))}
+                >
+                  <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accessLevelOptions.map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
+          {/* Tab-specific content */}
+          <TabsContent value="text" className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="content" className="text-gray-700 font-medium">Содержимое документа</Label>
+              <Textarea
+                id="content"
+                value={formData.content}
+                onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
+                placeholder="Введите текст документа..."
+                rows={8}
+                className="bg-white/60 clay-inner border-0 rounded-2xl resize-none"
+              />
+              {formData.file_name && formData.type === 'text' && (
+                <p className="text-sm text-gray-500">
+                  Текст извлечен из файла: {formData.file_name}
+                </p>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="file" className="space-y-4">
+            <div className="space-y-2">
+              <Label className="text-gray-700 font-medium">Загрузить файл</Label>
+              <div className="border-2 border-dashed border-gray-200 rounded-2xl p-8 text-center bg-white/40 clay-inner">
+                <input
+                  type="file"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                  id="file-upload"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv"
+                />
+                <label
+                  htmlFor="file-upload"
+                  className="cursor-pointer flex flex-col items-center gap-3"
+                >
+                  {uploading || extracting ? (
+                    <Loader2 className="w-12 h-12 text-gray-400 animate-spin" />
+                  ) : (
+                    <Upload className="w-12 h-12 text-gray-400" />
+                  )}
+                  <div>
+                    <p className="text-gray-600 font-medium">
+                      {uploading ? 'Загрузка...' : extracting ? 'Обработка файла...' : 'Нажмите для выбора файла'}
+                    </p>
+                    <p className="text-gray-500 text-sm">
+                      PDF, DOC, XLS, PPT, TXT, MD, CSV
+                    </p>
+                    <p className="text-gray-400 text-xs mt-1">
+                      TXT и MD файлы будут автоматически преобразованы в редактируемый текст
+                    </p>
+                    <p className="text-gray-400 text-xs">
+                      PDF, DOCX, XLSX, CSV будут обработаны, если это возможно
+                    </p>
+                  </div>
+                </label>
+                
+                {formData.file_name && (
+                  <div className="mt-4 p-3 bg-green-100 rounded-2xl">
+                    <div className="flex items-center justify-center gap-2">
+                      <FileIcon className="w-4 h-4 text-green-600" />
+                      <p className="text-green-800 font-medium">{formData.file_name}</p>
+                    </div>
+                    {formData.type === 'text' && formData.content && (
+                      <p className="text-green-600 text-sm mt-1">
+                        ✓ Текст успешно извлечен и готов к редактированию
+                      </p>
+                    )}
+                    {formData.type === 'file' && (
+                      <p className="text-blue-600 text-sm mt-1">
+                        ✓ Файл загружен и сохранен как вложение
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="link" className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="file_url" className="text-gray-700 font-medium">URL ссылки *</Label>
+              <Input
+                id="file_url"
+                type="url"
+                value={formData.file_url}
+                onChange={(e) => setFormData(prev => ({ ...prev, file_url: e.target.value }))}
+                placeholder="https://example.com/document"
+                required={activeTab === 'link'}
+                className="bg-white/60 clay-inner border-0 rounded-2xl"
+              />
+            </div>
+          </TabsContent>
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
+            <Button 
+              type="button"
+              variant="outline" 
+              onClick={onClose}
+              className="bg-white/60 clay-inner border-0 rounded-2xl"
+            >
+              Отмена
+            </Button>
+            <Button 
+              type="submit" 
+              disabled={loading || uploading || extracting || !formData.title || (activeTab === 'link' && !formData.file_url)}
+              className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button"
+            >
+              {loading ? (isEditing ? 'Сохранение...' : 'Создание...') : (isEditing ? 'Сохранить изменения' : 'Создать документ')}
+            </Button>
+          </div>
+        </form>
+      </Tabs>
+    </DialogContent>
+  );
+}

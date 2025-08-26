@@ -1,0 +1,75 @@
+{
+  "name": "Project",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Название проекта"
+    },
+    "description": {
+      "type": "string",
+      "description": "Описание проекта"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "planning",
+        "active",
+        "paused",
+        "completed",
+        "archived"
+      ],
+      "default": "planning",
+      "description": "Статус проекта"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "urgent"
+      ],
+      "default": "medium",
+      "description": "Приоритет проекта"
+    },
+    "color": {
+      "type": "string",
+      "description": "Цвет проекта для UI"
+    },
+    "start_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Дата начала проекта"
+    },
+    "end_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Плановая дата окончания проекта"
+    },
+    "actual_end_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Фактическая дата окончания проекта"
+    },
+    "progress": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 0,
+      "description": "Процент выполнения проекта"
+    },
+    "budget": {
+      "type": "number",
+      "description": "Бюджет проекта"
+    },
+    "manager_id": {
+      "type": "string",
+      "description": "ID пользователя-создателя проекта (связь с User.id)"
+    }
+  },
+  "required": [
+    "title",
+    "manager_id"
+  ]
+}

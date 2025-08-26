@@ -1,0 +1,187 @@
+import React, { useState } from 'react';
+import { DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Mail, Check, X, Clock } from 'lucide-react';
+import { ProjectInvitation, ProjectMember, User, Project } from '@/entities/all';
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+export default function ProjectInvitationsDialog({ invitations, onUpdate }) {
+  const [loading, setLoading] = useState({});
+  const [projectsData, setProjectsData] = useState({});
+
+  // Load project data for each invitation
+  React.useEffect(() => {
+    const loadProjectsData = async () => {
+      const projectIds = [...new Set(invitations.map(inv => inv.project_id))];
+      const projects = {};
+      
+      for (const projectId of projectIds) {
+        try {
+          const project = await Project.get(projectId);
+          projects[projectId] = project;
+        } catch (error) {
+          console.error("Ошибка загрузки данных проекта:", error);
+        }
+      }
+      
+      setProjectsData(projects);
+    };
+
+    if (invitations.length > 0) {
+      loadProjectsData();
+    }
+  }, [invitations]);
+
+  const handleAccept = async (invitationId, projectId, role) => {
+    setLoading(prev => ({ ...prev, [invitationId]: true }));
+    try {
+        const currentUser = await User.me();
+        
+        // First, create the project membership
+        await ProjectMember.create({
+            project_id: projectId,
+            user_id: currentUser.id,
+            role: role
+        });
+        
+        // Then update the invitation status
+        await ProjectInvitation.update(invitationId, { status: 'accepted' });
+        
+        // Refresh the data
+        onUpdate();
+    } catch (error) {
+        console.error("Ошибка принятия приглашения:", error);
+        alert("Не удалось принять приглашение. Попробуйте еще раз.");
+    } finally {
+        setLoading(prev => ({ ...prev, [invitationId]: false }));
+    }
+  };
+
+  const handleReject = async (invitationId) => {
+    setLoading(prev => ({ ...prev, [invitationId]: true }));
+    try {
+        await ProjectInvitation.update(invitationId, { status: 'rejected' });
+        onUpdate();
+    } catch (error) {
+        console.error("Ошибка отклонения приглашения:", error);
+    } finally {
+        setLoading(prev => ({ ...prev, [invitationId]: false }));
+    }
+  };
+
+  const roleLabels = {
+    admin: 'Администратор',
+    member: 'Участник',
+    viewer: 'Наблюдатель'
+  };
+
+  const roleColors = {
+    admin: 'bg-purple-100 text-purple-800',
+    member: 'bg-blue-100 text-blue-800', 
+    viewer: 'bg-gray-100 text-gray-800'
+  };
+
+  return (
+    <DialogContent className="sm:max-w-2xl bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+      <DialogHeader>
+        <DialogTitle className="text-xl font-bold text-gray-800">Входящие приглашения</DialogTitle>
+        <DialogDescription>
+          Здесь отображаются все приглашения в проекты, ожидающие вашего ответа.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto">
+        {invitations.length > 0 ? (
+          invitations.map(inv => {
+            const project = projectsData[inv.project_id];
+            return (
+              <Card key={inv.id} className="bg-white/60 clay-inner hover:bg-white/80 transition-all">
+                <CardContent className="p-6">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl flex items-center justify-center clay-shadow">
+                          <Mail className="w-6 h-6 text-white" />
+                        </div>
+                        <div>
+                          <h3 className="font-semibold text-gray-800 text-lg">
+                            Приглашение в проект
+                          </h3>
+                          <p className="text-gray-600">
+                            {project?.title || 'Загрузка...'}
+                          </p>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-3 mb-4">
+                        <Badge className={`${roleColors[inv.role]} border-0`}>
+                          {roleLabels[inv.role]}
+                        </Badge>
+                        <div className="flex items-center gap-1 text-gray-500 text-sm">
+                          <Clock className="w-4 h-4" />
+                          {format(new Date(inv.created_date), 'dd MMMM yyyy', { locale: ru })}
+                        </div>
+                      </div>
+
+                      {inv.invitation_message && (
+                        <div className="p-3 bg-gray-50 rounded-xl mb-4">
+                          <p className="text-gray-700 text-sm italic">
+                            "{inv.invitation_message}"
+                          </p>
+                        </div>
+                      )}
+
+                      {project?.description && (
+                        <p className="text-gray-600 text-sm mb-4">
+                          {project.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200">
+                    <Button 
+                      variant="outline"
+                      size="sm" 
+                      onClick={() => handleReject(inv.id)}
+                      disabled={loading[inv.id]}
+                      className="rounded-xl border-red-200 text-red-600 hover:bg-red-50"
+                    >
+                      {loading[inv.id] ? (
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
+                      ) : (
+                        <X className="w-4 h-4 mr-1" />
+                      )}
+                      Отклонить
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600 text-white rounded-xl"
+                      onClick={() => handleAccept(inv.id, inv.project_id, inv.role)}
+                      disabled={loading[inv.id]}
+                    >
+                      {loading[inv.id] ? (
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-1"></div>
+                      ) : (
+                        <Check className="w-4 h-4 mr-1" />
+                      )}
+                      Принять
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })
+        ) : (
+          <div className="text-center py-12">
+            <Mail className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-800 mb-2">Нет приглашений</h3>
+            <p className="text-gray-500">У вас нет активных приглашений в проекты.</p>
+          </div>
+        )}
+      </div>
+    </DialogContent>
+  );
+}

@@ -1,0 +1,116 @@
+
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { createPageUrl } from '@/utils';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { MoreHorizontal, Calendar, Users } from "lucide-react";
+import { format } from 'date-fns';
+import { ru } from 'date-fns/locale';
+
+const statusColors = {
+  planning: { bg: 'bg-yellow-100', text: 'text-yellow-800', label: 'Планирование' },
+  active: { bg: 'bg-green-100', text: 'text-green-800', label: 'Активный' },
+  completed: { bg: 'bg-blue-100', text: 'text-blue-800', label: 'Завершён' },
+  paused: { bg: 'bg-gray-100', text: 'text-gray-800', label: 'Приостановлен' },
+  archived: { bg: 'bg-red-100', text: 'text-red-800', label: 'Архивирован' }
+};
+
+const priorityColors = {
+  low: { bg: 'bg-gray-100', text: 'text-gray-700' },
+  medium: { bg: 'bg-blue-100', text: 'text-blue-700' },
+  high: { bg: 'bg-orange-100', text: 'text-orange-700' },
+  urgent: { bg: 'bg-red-100', text: 'text-red-700' }
+};
+
+export default function RecentProjects({ projects, loading }) {
+  if (loading) {
+    return (
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+        <CardHeader>
+          <CardTitle className="text-gray-800">Последние проекты</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="animate-pulse">
+                <div className="h-20 bg-gray-200 rounded-2xl clay-inner"></div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle className="text-gray-800">Последние проекты</CardTitle>
+        <Link to={createPageUrl("projects")}>
+          <Button variant="ghost" size="sm" className="text-purple-600 hover:bg-purple-100/50 rounded-xl">
+            Все проекты
+          </Button>
+        </Link>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-4">
+          {projects.map((project) => (
+            <div key={project.id} className="p-4 bg-white/40 rounded-2xl clay-inner hover:bg-white/60 transition-all duration-200">
+              <div className="flex items-start justify-between mb-3">
+                <div className="flex-1">
+                  <h4 className="font-semibold text-gray-800 mb-1">{project.title}</h4>
+                  <p className="text-gray-600 text-sm line-clamp-2">{project.description}</p>
+                </div>
+                <Button variant="ghost" size="icon" className="text-gray-400 hover:bg-white/50 rounded-full">
+                  <MoreHorizontal className="w-4 h-4" />
+                </Button>
+              </div>
+              
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Badge className={`${statusColors[project.status]?.bg} ${statusColors[project.status]?.text} border-0`}>
+                    {statusColors[project.status]?.label}
+                  </Badge>
+                  {project.priority && (
+                    <Badge variant="outline" className={`${priorityColors[project.priority]?.bg} ${priorityColors[project.priority]?.text} border-0`}>
+                      {project.priority}
+                    </Badge>
+                  )}
+                </div>
+                
+                <div className="flex items-center gap-3 text-sm text-gray-500">
+                  {project.start_date && (
+                    <div className="flex items-center gap-1">
+                      <Calendar className="w-4 h-4" />
+                      <span>{format(new Date(project.start_date), 'd MMM', { locale: ru })}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1">
+                    <Users className="w-4 h-4" />
+                    <span>{project.team_members?.length || 0}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+          
+          {projects.length === 0 && (
+            <div className="text-center py-8 text-gray-500">
+              <div className="w-16 h-16 bg-gray-200 rounded-full clay-inner mx-auto mb-4 flex items-center justify-center">
+                <Calendar className="w-8 h-8" />
+              </div>
+              <p>Пока нет проектов</p>
+              <Link to={createPageUrl("projects")}>
+                <Button className="mt-3 bg-gradient-to-r from-purple-500 to-blue-500 text-white rounded-2xl clay-button">
+                  Создать первый проект
+                </Button>
+              </Link>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,22 @@
+import React from 'react';
+import { DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+
+export default function AccessSettingsDialog({ onClose }) {
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Настройки доступа</DialogTitle>
+        <DialogDescription>
+          Здесь будет функционал управления правами доступа.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="py-4">
+        <p className="text-center text-gray-500">Функционал в разработке...</p>
+      </div>
+      <div className="flex justify-end">
+        <Button onClick={onClose}>Закрыть</Button>
+      </div>
+    </DialogContent>
+  );
+}

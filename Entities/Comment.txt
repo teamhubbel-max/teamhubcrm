@@ -1,0 +1,43 @@
+{
+  "name": "Comment",
+  "type": "object",
+  "properties": {
+    "content": {
+      "type": "string",
+      "description": "Содержимое комментария"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "ID задачи"
+    },
+    "parent_comment_id": {
+      "type": "string",
+      "description": "ID родительского комментария (для ответов)"
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "url": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Прикрепленные к комментарию файлы"
+    }
+  },
+  "required": [
+    "content",
+    "task_id"
+  ]
+}

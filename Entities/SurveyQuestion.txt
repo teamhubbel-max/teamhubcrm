@@ -1,0 +1,36 @@
+{
+  "name": "SurveyQuestion",
+  "type": "object",
+  "properties": {
+    "survey_id": {
+      "type": "string",
+      "description": "ID связанного опроса"
+    },
+    "text": {
+      "type": "string",
+      "description": "Текст вопроса"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "text",
+        "textarea",
+        "single_choice",
+        "multiple_choice"
+      ],
+      "description": "Тип вопроса"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Варианты ответов для вопросов типа single_choice или multiple_choice"
+    }
+  },
+  "required": [
+    "survey_id",
+    "text",
+    "type"
+  ]
+}

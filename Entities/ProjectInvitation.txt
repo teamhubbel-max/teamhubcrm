@@ -1,0 +1,55 @@
+{
+  "name": "ProjectInvitation",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "description": "ID проекта"
+    },
+    "invited_email": {
+      "type": "string",
+      "description": "Email приглашенного пользователя"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "member",
+        "viewer"
+      ],
+      "default": "member",
+      "description": "Роль в проекте"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "accepted",
+        "rejected"
+      ],
+      "default": "pending",
+      "description": "Статус приглашения"
+    },
+    "invitation_message": {
+      "type": "string",
+      "description": "Персональное сообщение приглашения"
+    },
+    "invitation_link": {
+      "type": "string",
+      "description": "Ссылка приглашения"
+    },
+    "invited_by": {
+      "type": "string",
+      "description": "ID пользователя, отправившего приглашение"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Дата истечения приглашения"
+    }
+  },
+  "required": [
+    "project_id",
+    "invited_email",
+    "invited_by"
+  ]
+}

@@ -1,0 +1,466 @@
+
+import React, { useState, useEffect } from "react";
+import { User, UserProfile } from "@/entities/all";
+import { UploadFile } from "@/integrations/Core";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  User as UserIcon,
+  Mail,
+  Phone,
+  MapPin,
+  Briefcase,
+  Upload,
+  Save,
+  X,
+  Plus
+} from "lucide-react";
+
+export default function Profile() {
+  const [user, setUser] = useState(null);
+  const [userProfile, setUserProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [newSkill, setNewSkill] = useState('');
+
+  const [formData, setFormData] = useState({
+    full_name: '',
+    email: '',
+    phone: '',
+    position: '',
+    department: '',
+    skills: [],
+    avatar_url: '',
+    status: 'active',
+    bio: '',
+    timezone: '',
+    language: 'ru' // Default language
+  });
+
+  useEffect(() => {
+    loadProfile();
+  }, []);
+
+  const loadProfile = async () => {
+    setLoading(true);
+    try {
+      const userData = await User.me();
+      setUser(userData);
+
+      // Try to load user profile
+      let profileData = null;
+      try {
+        const profiles = await UserProfile.filter({ user_id: userData.id });
+        if (profiles && profiles.length > 0) {
+          profileData = profiles[0];
+        }
+      } catch (error) {
+        console.log("Profile not found for user_id:", userData.id, error);
+      }
+
+      // If no profile exists, create one automatically
+      if (!profileData) {
+        try {
+          console.log("Creating new profile for user:", userData.email);
+          profileData = await UserProfile.create({
+            user_id: userData.id,
+            full_name: userData.full_name || userData.email.split('@')[0],
+            bio: '',
+            timezone: 'Europe/Moscow',
+            language: 'ru',
+            notification_settings: {
+              email_notifications: true,
+              push_notifications: true,
+              telegram_notifications: false
+            }
+          });
+          console.log("Profile created successfully:", profileData);
+        } catch (createError) {
+          console.error("Error creating profile:", createError);
+          // Create a default profile object for the form
+          profileData = {
+            user_id: userData.id,
+            full_name: userData.full_name || userData.email.split('@')[0],
+            bio: '',
+            timezone: 'Europe/Moscow',
+            language: 'ru'
+          };
+        }
+      }
+
+      setUserProfile(profileData);
+
+      // Auto-populate form with user data, including email from login
+      setFormData({
+        full_name: userData.full_name || profileData?.full_name || '',
+        email: userData.email || '', // This comes from the login system
+        phone: userData.phone || '',
+        position: userData.position || '',
+        department: userData.department || '',
+        skills: userData.skills || [],
+        avatar_url: userData.avatar_url || '',
+        status: userData.status || 'active',
+        bio: profileData?.bio || '',
+        timezone: profileData?.timezone || 'Europe/Moscow',
+        language: profileData?.language || 'ru'
+      });
+    } catch (error) {
+      console.error("Ошибка загрузки профиля:", error);
+    }
+    setLoading(false);
+  };
+
+  const handleAvatarUpload = async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const { file_url } = await UploadFile({ file });
+      setFormData(prev => ({ ...prev, avatar_url: file_url }));
+    } catch (error) {
+      console.error("Ошибка загрузки аватара:", error);
+    }
+    setUploading(false);
+  };
+
+  const addSkill = () => {
+    if (newSkill.trim() && !formData.skills.includes(newSkill.trim())) {
+      setFormData(prev => ({
+        ...prev,
+        skills: [...prev.skills, newSkill.trim()]
+      }));
+      setNewSkill('');
+    }
+  };
+
+  const removeSkill = (skillToRemove) => {
+    setFormData(prev => ({
+      ...prev,
+      skills: prev.skills.filter(skill => skill !== skillToRemove)
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const currentUser = await User.me(); // Get current user data for ID
+
+      // Update User data
+      const updateUserData = {
+        full_name: formData.full_name,
+        phone: formData.phone,
+        position: formData.position,
+        department: formData.department,
+        skills: formData.skills,
+        avatar_url: formData.avatar_url,
+        status: formData.status,
+        internal_role: 'admin' // Автоматически устанавливаем admin роль
+      };
+
+      await User.updateMyUserData(updateUserData);
+
+      // Prepare UserProfile data
+      const updateProfileData = {
+        user_id: currentUser.id,
+        full_name: formData.full_name, // Can be stored in profile too
+        bio: formData.bio,
+        timezone: formData.timezone,
+        language: formData.language
+      };
+
+      // Update or create UserProfile
+      if (userProfile) {
+        await UserProfile.update(userProfile.id, updateProfileData);
+      } else {
+        await UserProfile.create(updateProfileData);
+      }
+
+      await loadProfile(); // Reload all data to ensure state is synchronized
+    } catch (error) {
+      console.error("Ошибка обновления профиля:", error);
+    }
+    setSaving(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="p-8">
+        <div className="max-w-2xl mx-auto">
+          <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+            <CardContent className="p-8">
+              <div className="animate-pulse space-y-6">
+                <div className="w-24 h-24 bg-gray-200 rounded-full clay-inner mx-auto"></div>
+                <div className="space-y-4">
+                  <div className="h-4 bg-gray-200 rounded-2xl clay-inner"></div>
+                  <div className="h-4 bg-gray-200 rounded-2xl clay-inner w-3/4"></div>
+                  <div className="h-4 bg-gray-200 rounded-2xl clay-inner w-1/2"></div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6">
+      <div className="max-w-2xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="text-center">
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Мой профиль</h1>
+          <p className="text-gray-600">Управляйте своей личной информацией</p>
+        </div>
+
+        {/* Profile Form */}
+        <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+          <CardContent className="p-8">
+            <form onSubmit={handleSubmit} className="space-y-6">
+              {/* Avatar */}
+              <div className="text-center">
+                <div className="relative inline-block">
+                  {formData.avatar_url ? (
+                    <img
+                      src={formData.avatar_url}
+                      alt="Аватар"
+                      className="w-24 h-24 rounded-full clay-shadow object-cover"
+                    />
+                  ) : (
+                    <div className="w-24 h-24 bg-gradient-to-r from-purple-400 to-blue-400 rounded-full clay-shadow flex items-center justify-center">
+                      <span className="text-white font-bold text-2xl">
+                        {formData.full_name?.split(' ').map(n => n[0]).join('').substring(0, 2) ||
+                         formData.email?.[0]?.toUpperCase() || 'U'}
+                      </span>
+                    </div>
+                  )}
+
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                    id="avatar-upload"
+                  />
+                  <label
+                    htmlFor="avatar-upload"
+                    className="absolute -bottom-2 -right-2 w-8 h-8 bg-white rounded-full clay-shadow flex items-center justify-center cursor-pointer hover:bg-gray-50 transition-colors"
+                  >
+                    {uploading ? (
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-purple-600"></div>
+                    ) : (
+                      <Upload className="w-4 h-4 text-gray-600" />
+                    )}
+                  </label>
+                </div>
+              </div>
+
+              {/* Basic Information */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="full_name" className="text-gray-700 font-medium">Полное имя</Label>
+                  <Input
+                    id="full_name"
+                    value={formData.full_name}
+                    onChange={(e) => setFormData(prev => ({ ...prev, full_name: e.target.value }))}
+                    placeholder="Иван Иванов"
+                    className="bg-white/60 clay-inner border-0 rounded-2xl"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="email" className="text-gray-700 font-medium">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="ivan@example.com"
+                    disabled
+                    className="bg-gray-100 clay-inner border-0 rounded-2xl opacity-60"
+                  />
+                  <p className="text-xs text-gray-500">
+                    Email автоматически получен из вашего аккаунта Google и не может быть изменен
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="phone" className="text-gray-700 font-medium">Телефон</Label>
+                  <Input
+                    id="phone"
+                    value={formData.phone}
+                    onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+                    placeholder="+7 (999) 123-45-67"
+                    className="bg-white/60 clay-inner border-0 rounded-2xl"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-gray-700 font-medium">Статус</Label>
+                  <Select
+                    value={formData.status}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, status: value }))}
+                  >
+                    <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">Активен</SelectItem>
+                      <SelectItem value="inactive">Неактивен</SelectItem>
+                      <SelectItem value="on_vacation">В отпуске</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Bio field after basic info */}
+              <div className="space-y-2">
+                <Label htmlFor="bio" className="text-gray-700 font-medium">О себе</Label>
+                <Textarea
+                  id="bio"
+                  value={formData.bio}
+                  onChange={(e) => setFormData(prev => ({ ...prev, bio: e.target.value }))}
+                  placeholder="Расскажите немного о себе..."
+                  rows={3}
+                  className="bg-white/60 clay-inner border-0 rounded-2xl resize-none"
+                />
+              </div>
+
+              {/* Work Information */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="position" className="text-gray-700 font-medium">Должность</Label>
+                  <Input
+                    id="position"
+                    value={formData.position}
+                    onChange={(e) => setFormData(prev => ({ ...prev, position: e.target.value }))}
+                    placeholder="Разработчик"
+                    className="bg-white/60 clay-inner border-0 rounded-2xl"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="department" className="text-gray-700 font-medium">Отдел</Label>
+                  <Input
+                    id="department"
+                    value={formData.department}
+                    onChange={(e) => setFormData(prev => ({ ...prev, department: e.target.value }))}
+                    placeholder="IT отдел"
+                    className="bg-white/60 clay-inner border-0 rounded-2xl"
+                  />
+                </div>
+              </div>
+
+              {/* Timezone and Language */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-gray-700 font-medium">Часовой пояс</Label>
+                  <Select
+                    value={formData.timezone}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, timezone: value }))}
+                  >
+                    <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                      <SelectValue placeholder="Выберите часовой пояс" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Europe/Moscow">Европа/Москва (UTC+3)</SelectItem>
+                      <SelectItem value="Europe/Kiev">Европа/Киев (UTC+2)</SelectItem>
+                      <SelectItem value="Asia/Yekaterinburg">Азия/Екатеринбург (UTC+5)</SelectItem>
+                      <SelectItem value="Asia/Novosibirsk">Азия/Новосибирск (UTC+7)</SelectItem>
+                      <SelectItem value="Asia/Vladivostok">Азия/Владивосток (UTC+10)</SelectItem>
+                      {/* Add more timezones as needed */}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-gray-700 font-medium">Язык</Label>
+                  <Select
+                    value={formData.language}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, language: value }))}
+                  >
+                    <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                      <SelectValue placeholder="Выберите язык" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ru">Русский</SelectItem>
+                      <SelectItem value="en">English</SelectItem>
+                      {/* Add more languages as needed */}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Skills */}
+              <div className="space-y-3">
+                <Label className="text-gray-700 font-medium">Навыки</Label>
+                <div className="flex gap-2">
+                  <Input
+                    value={newSkill}
+                    onChange={(e) => setNewSkill(e.target.value)}
+                    placeholder="Добавить навык..."
+                    className="bg-white/60 clay-inner border-0 rounded-2xl"
+                    onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addSkill())}
+                  />
+                  <Button type="button" onClick={addSkill} className="rounded-2xl clay-button">
+                    <Plus className="w-4 h-4" />
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {formData.skills.map((skill, index) => (
+                    <Badge key={index} variant="secondary" className="bg-purple-100 text-purple-800 border-0">
+                      {skill}
+                      <button
+                        type="button"
+                        onClick={() => removeSkill(skill)}
+                        className="ml-2 hover:bg-purple-200 rounded-full p-0.5"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+
+              {/* Submit Button */}
+              <div className="flex justify-end pt-6 border-t border-gray-200">
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button px-8"
+                >
+                  {saving ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Сохранение...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4 mr-2" />
+                      Сохранить изменения
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

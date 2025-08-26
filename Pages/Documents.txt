@@ -1,0 +1,398 @@
+
+import React, { useState, useEffect } from "react";
+import { Document, Project, User } from "@/entities/all";
+import { UploadFile } from "@/integrations/Core";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Plus,
+  Search,
+  FileText,
+  Upload,
+  File,
+  ExternalLink,
+  Calendar,
+  User as UserIcon,
+  FolderOpen,
+  Grid,
+  List as ListIcon
+} from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+import DocumentCard from "../components/documents/DocumentCard";
+import CreateDocumentDialog from "../components/documents/CreateDocumentDialog";
+import DocumentViewDialog from "../components/documents/DocumentViewDialog";
+import DocumentEditor from "../components/documents/DocumentEditor"; // New import
+import DocumentTreeView from "../components/documents/DocumentTreeView"; // New import
+
+const categoryFilters = [
+  { value: 'all', label: 'Все категории' },
+  { value: 'requirements', label: 'Требования' },
+  { value: 'design', label: 'Дизайн' },
+  { value: 'technical', label: 'Техническая документация' },
+  { value: 'testing', label: 'Тестирование' },
+  { value: 'meeting_notes', label: 'Протоколы совещаний' },
+  { value: 'other', label: 'Прочее' }
+];
+
+const typeFilters = [
+  { value: 'all', label: 'Все типы' },
+  { value: 'text', label: 'Текстовые документы' },
+  { value: 'file', label: 'Файлы' },
+  { value: 'link', label: 'Ссылки' }
+];
+
+export default function Documents() {
+  const [documents, setDocuments] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [filteredDocuments, setFilteredDocuments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [projectFilter, setProjectFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("grid");
+  const [showCreateOrEditDialog, setShowCreateOrEditDialog] = useState(false);
+  const [editingDocument, setEditingDocument] = useState(null);
+  const [viewingDocument, setViewingDocument] = useState(null);
+  const [showTreeView, setShowTreeView] = useState(false); // New state
+  const [editingInFullEditor, setEditingInFullEditor] = useState(null); // New state
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  useEffect(() => {
+    filterDocuments();
+  }, [documents, searchQuery, categoryFilter, typeFilter, projectFilter]);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [documentsData, projectsData] = await Promise.all([
+        Document.list("-created_date"),
+        Project.list("-created_date")
+      ]);
+      setDocuments(documentsData || []);
+      setProjects(projectsData || []);
+    } catch (error) {
+      console.error("Ошибка загрузки данных:", error);
+    }
+    setLoading(false);
+  };
+
+  const filterDocuments = () => {
+    let filtered = [...documents];
+
+    if (searchQuery) {
+      filtered = filtered.filter(doc =>
+        doc.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        doc.content?.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+
+    if (categoryFilter !== 'all') {
+      filtered = filtered.filter(doc => doc.category === categoryFilter);
+    }
+
+    if (typeFilter !== 'all') {
+      filtered = filtered.filter(doc => doc.type === typeFilter);
+    }
+
+    if (projectFilter !== 'all') {
+      filtered = filtered.filter(doc => doc.project_id === projectFilter);
+    }
+
+    setFilteredDocuments(filtered);
+  };
+
+  const handleCreateOrEditSubmit = async (documentData) => {
+    try {
+      if (editingDocument) {
+        await Document.update(editingDocument.id, documentData);
+      } else {
+        await Document.create(documentData);
+      }
+      setShowCreateOrEditDialog(false);
+      setEditingDocument(null);
+      loadData();
+    } catch (error) {
+      console.error("Ошибка сохранения документа:", error);
+    }
+  };
+
+  const handleDeleteDocument = async (document) => {
+    if (window.confirm(`Вы уверены, что хотите удалить документ "${document.title}"?`)) {
+      try {
+        await Document.delete(document.id);
+        loadData();
+      } catch (error) {
+        console.error("Ошибка удаления документа:", error);
+      }
+    }
+  };
+  
+  const handleCreateClick = () => {
+    setEditingDocument(null);
+    setShowCreateOrEditDialog(true);
+  };
+
+  const handleEditClick = (document) => {
+    if (document.type === 'text') {
+      setEditingInFullEditor(document);
+    } else {
+      setEditingDocument(document);
+      setShowCreateOrEditDialog(true);
+    }
+  };
+
+  const handleViewDocument = (document) => {
+    setViewingDocument(document);
+  };
+  
+  const handleDialogClose = () => {
+    setShowCreateOrEditDialog(false);
+    setEditingDocument(null);
+  };
+
+  // If full editor is open, render only the editor
+  if (editingInFullEditor) {
+    return (
+      <DocumentEditor
+        document={editingInFullEditor}
+        projects={projects}
+        onSave={() => {
+          setEditingInFullEditor(null);
+          loadData();
+        }}
+        onClose={() => setEditingInFullEditor(null)}
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden">
+      {/* Tree View Sidebar */}
+      {showTreeView && (
+        <DocumentTreeView
+          documents={documents} // Use raw documents for tree structure
+          onDocumentSelect={handleViewDocument}
+          onDocumentEdit={handleEditClick}
+          onDocumentDelete={handleDeleteDocument}
+        />
+      )}
+
+      <div className="flex-1 space-y-6 p-6 overflow-y-auto">
+        {/* Header */}
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800 mb-2">Документы</h1>
+            <p className="text-gray-600">Управляйте документацией проектов в едином месте</p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button
+              variant={showTreeView ? "default" : "outline"}
+              onClick={() => setShowTreeView(!showTreeView)}
+              className="rounded-2xl clay-button"
+            >
+              <FolderOpen className="w-4 h-4 mr-2" />
+              {showTreeView ? 'Скрыть дерево' : 'Дерево папок'}
+            </Button>
+            
+            <Button 
+              onClick={handleCreateClick}
+              className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button">
+              <Plus className="w-4 h-4 mr-2" />
+              Новый документ
+            </Button>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+          <CardContent className="p-6">
+            <div className="flex flex-col lg:flex-row gap-4 items-end">
+              <div className="flex-1 relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                <Input
+                  placeholder="Поиск документов..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10 bg-white/60 clay-inner border-0 rounded-2xl"
+                />
+              </div>
+
+              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                <SelectTrigger className="w-full lg:w-52 bg-white/60 clay-inner border-0 rounded-2xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {categoryFilters.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={typeFilter} onValueChange={setTypeFilter}>
+                <SelectTrigger className="w-full lg:w-48 bg-white/60 clay-inner border-0 rounded-2xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {typeFilters.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={projectFilter} onValueChange={setProjectFilter}>
+                <SelectTrigger className="w-full lg:w-48 bg-white/60 clay-inner border-0 rounded-2xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Все проекты</SelectItem>
+                  {projects.map(project => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant={viewMode === 'grid' ? 'default' : 'outline'}
+                  size="icon"
+                  onClick={() => setViewMode('grid')}
+                  className="rounded-2xl clay-button"
+                >
+                  <Grid className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant={viewMode === 'list' ? 'default' : 'outline'}
+                  size="icon"
+                  onClick={() => setViewMode('list')}
+                  className="rounded-2xl clay-button"
+                >
+                  <ListIcon className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Documents */}
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3, 4, 5, 6].map(i => (
+              <Card key={i} className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+                <CardContent className="p-6">
+                  <div className="animate-pulse space-y-4">
+                    <div className="h-4 bg-gray-200 rounded-2xl clay-inner"></div>
+                    <div className="h-3 bg-gray-200 rounded-2xl clay-inner w-2/3"></div>
+                    <div className="flex gap-2">
+                      <div className="h-6 bg-gray-200 rounded-full clay-inner w-16"></div>
+                      <div className="h-6 bg-gray-200 rounded-full clay-inner w-20"></div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <>
+            {filteredDocuments.length > 0 ? (
+              <div className={viewMode === 'grid' ?
+                "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" :
+                "space-y-4"
+              }>
+                {filteredDocuments.map((document) => (
+                  <DocumentCard
+                    key={document.id}
+                    document={document}
+                    project={projects.find(p => p.id === document.project_id)}
+                    viewMode={viewMode}
+                    onEdit={handleEditClick}
+                    onDelete={handleDeleteDocument}
+                    onView={handleViewDocument}
+                  />
+                ))}
+              </div>
+            ) : (
+              <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+                <CardContent className="p-12 text-center">
+                  <div className="w-24 h-24 bg-gradient-to-r from-purple-100 to-blue-100 rounded-full clay-inner mx-auto mb-6 flex items-center justify-center">
+                    <FileText className="w-12 h-12 text-gray-400" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-gray-800 mb-2">Документы не найдены</h3>
+                  <p className="text-gray-600 mb-6">
+                    {searchQuery || categoryFilter !== 'all' || typeFilter !== 'all' || projectFilter !== 'all'
+                      ? "Попробуйте изменить параметры поиска"
+                      : "Создайте первый документ для начала работы"
+                    }
+                  </p>
+                  {(!searchQuery && categoryFilter === 'all' && typeFilter === 'all' && projectFilter === 'all') && (
+                    <Button
+                      onClick={handleCreateClick}
+                      className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Создать первый документ
+                    </Button>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </>
+        )}
+
+        {/* Create or Edit Document Dialog */}
+        <Dialog open={showCreateOrEditDialog} onOpenChange={setShowCreateOrEditDialog}>
+          <CreateDocumentDialog
+            projects={projects}
+            document={editingDocument}
+            onSubmit={handleCreateOrEditSubmit}
+            onClose={handleDialogClose}
+            isEditing={!!editingDocument}
+          />
+        </Dialog>
+        
+        {/* View Document Dialog */}
+        <Dialog open={!!viewingDocument} onOpenChange={(isOpen) => !isOpen && setViewingDocument(null)}>
+          {viewingDocument && (
+            <DocumentViewDialog
+              document={viewingDocument}
+              project={projects.find(p => p.id === viewingDocument?.project_id)}
+              onEdit={(doc) => {
+                setViewingDocument(null);
+                handleEditClick(doc);
+              }}
+              onClose={() => setViewingDocument(null)}
+            />
+          )}
+        </Dialog>
+      </div>
+    </div>
+  );
+}

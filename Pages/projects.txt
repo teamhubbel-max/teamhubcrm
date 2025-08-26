@@ -1,0 +1,405 @@
+import React, { useState, useEffect } from "react";
+import { Project, User, ProjectInvitation, Task, ActivityLog, ProjectMember } from "@/entities/all";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { 
+  Plus, 
+  Search, 
+  Users,
+  Calendar,
+  Target,
+  Grid,
+  List,
+  SortAsc,
+  Bell,
+  UserPlus,
+  Copy
+} from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+import ProjectCard from "../components/projects/ProjectCard";
+import CreateProjectDialog from "../components/projects/CreateProjectDialog";
+import InviteUserDialog from "../components/projects/InviteUserDialog";
+import ProjectInvitationsDialog from "../components/projects/ProjectInvitationsDialog";
+import CreateTemplateDialog from "../components/projects/CreateTemplateDialog";
+
+export default function Projects() {
+  const [projects, setProjects] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [invitations, setInvitations] = useState([]);
+  const [filteredProjects, setFilteredProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("activity");
+  const [viewMode, setViewMode] = useState("grid");
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showInviteDialog, setShowInviteDialog] = useState(false);
+  const [projectToInvite, setProjectToInvite] = useState(null);
+  const [showInvitationsDialog, setShowInvitationsDialog] = useState(false);
+  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  useEffect(() => {
+    filterAndSortProjects();
+  }, [projects, searchQuery, activeFilter, sortBy]);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const currentUser = await User.me();
+      
+      const [allProjects, tasksData, invitationsData, projectMemberships] = await Promise.all([
+        Project.list("-created_date"),
+        Task.list("-created_date"),
+        ProjectInvitation.filter({ invited_email: currentUser.email, status: "pending" }),
+        ProjectMember.filter({ user_id: currentUser.id })
+      ]);
+      
+      const userProjectIds = new Set([
+        ...allProjects.filter(p => p.manager_id === currentUser.id).map(p => p.id),
+        ...projectMemberships.map(pm => pm.project_id)
+      ]);
+      
+      const userProjects = allProjects.filter(project => userProjectIds.has(project.id));
+      
+      setProjects(userProjects || []);
+      setTasks(tasksData || []);
+      setInvitations(invitationsData || []);
+    } catch (error) {
+      console.error("Ошибка загрузки проектов:", error);
+      setProjects([]);
+      setTasks([]);
+      setInvitations([]);
+    }
+    setLoading(false);
+  };
+
+  const filterAndSortProjects = () => {
+    let filtered = [...projects];
+
+    if (searchQuery) {
+      filtered = filtered.filter(project =>
+        project.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        project.description?.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+
+    if (activeFilter !== 'all') {
+      filtered = filtered.filter(project => project.status === activeFilter);
+    }
+
+    filtered.sort((a, b) => {
+      switch (sortBy) {
+        case 'activity':
+          return new Date(b.updated_date || b.created_date) - new Date(a.updated_date || a.created_date);
+        case 'deadline':
+          if (!a.end_date && !b.end_date) return 0;
+          if (!a.end_date) return 1;
+          if (!b.end_date) return -1;
+          return new Date(a.end_date) - new Date(b.end_date);
+        case 'priority':
+          const priorityOrder = { urgent: 4, high: 3, medium: 2, low: 1 };
+          return (priorityOrder[b.priority] || 2) - (priorityOrder[a.priority] || 2);
+        case 'name':
+          return (a.title || '').localeCompare(b.title || '');
+        default:
+          return 0;
+      }
+    });
+
+    setFilteredProjects(filtered);
+  };
+
+  const handleCreateProject = async (projectData) => {
+    try {
+      const currentUser = await User.me();
+      
+      const newProject = await Project.create({
+        ...projectData,
+        manager_id: currentUser.id,
+        status: projectData.status || 'planning'
+      });
+      
+      setShowCreateDialog(false);
+
+      await ActivityLog.create({
+          user_id: currentUser.id,
+          user_name: currentUser.full_name || currentUser.email,
+          action_type: 'project_created',
+          action_description: 'создал(а) проект',
+          target_id: newProject.id,
+          target_name: newProject.title,
+          target_type: 'Project'
+      });
+
+      await ProjectMember.create({
+        project_id: newProject.id,
+        user_id: currentUser.id,
+        role: 'admin'
+      });
+
+      loadData();
+    } catch (error) {
+      console.error("Ошибка создания проекта:", error);
+    }
+  };
+
+  const handleInviteClick = (project) => {
+    setProjectToInvite(project);
+    setShowInviteDialog(true);
+  };
+
+  const getProjectStats = () => {
+    const stats = {
+      all: projects.length,
+      active: projects.filter(p => p.status === 'active').length,
+      completed: projects.filter(p => p.status === 'completed').length,
+      paused: projects.filter(p => p.status === 'paused').length,
+      archived: projects.filter(p => p.status === 'archived').length
+    };
+    return stats;
+  };
+
+  const tasksInProgress = tasks.filter(t => ['todo', 'in_progress', 'review'].includes(t.status)).length;
+  const stats = getProjectStats();
+
+  const statusFilters = [
+    { key: 'all', label: 'Все проекты', count: stats.all },
+    { key: 'active', label: 'Активные', count: stats.active },
+    { key: 'completed', label: 'Завершенные', count: stats.completed },
+    { key: 'paused', label: 'Приостановленные', count: stats.paused },
+    { key: 'archived', label: 'Архивированные', count: stats.archived }
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-2xl p-6 text-white clay-shadow">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-bold mb-2">Проекты</h1>
+            <p className="text-blue-100">Управляйте всеми вашими проектами в одном месте</p>
+          </div>
+          
+          <div className="flex gap-3">
+            <Dialog open={showInvitationsDialog} onOpenChange={setShowInvitationsDialog}>
+              <DialogTrigger asChild>
+                <Button variant="secondary" className="bg-white/20 text-white border-white/20 hover:bg-white/30 rounded-2xl">
+                  <Bell className="w-4 h-4 mr-2" />
+                  Приглашения
+                  {invitations.length > 0 && (
+                    <Badge className="ml-2 bg-red-500 text-white border-0">
+                      {invitations.length}
+                    </Badge>
+                  )}
+                </Button>
+              </DialogTrigger>
+              <ProjectInvitationsDialog 
+                invitations={invitations}
+                onUpdate={loadData}
+              />
+            </Dialog>
+
+            <Dialog open={showTemplateDialog} onOpenChange={setShowTemplateDialog}>
+              <DialogTrigger asChild>
+                <Button variant="secondary" className="bg-white/20 text-white border-white/20 hover:bg-white/30 rounded-2xl">
+                  <Copy className="w-4 h-4 mr-2" />
+                  Создать шаблон
+                </Button>
+              </DialogTrigger>
+              <CreateTemplateDialog onSubmit={() => setShowTemplateDialog(false)} />
+            </Dialog>
+
+            <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+              <DialogTrigger asChild>
+                <Button className="bg-white text-blue-600 hover:bg-gray-100 rounded-2xl clay-button">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Создать проект
+                </Button>
+              </DialogTrigger>
+              <CreateProjectDialog onSubmit={handleCreateProject} />
+            </Dialog>
+          </div>
+        </div>
+      </div>
+
+      {/* Search and Controls */}
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+        <CardContent className="p-6">
+          <div className="flex flex-col lg:flex-row gap-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <Input
+                placeholder="Поиск проектов..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 bg-white/60 clay-inner border-0 rounded-2xl"
+              />
+            </div>
+
+            <div className="flex items-center gap-3">
+              <Select value={sortBy} onValueChange={setSortBy}>
+                <SelectTrigger className="w-48 bg-white/60 clay-inner border-0 rounded-2xl">
+                  <SortAsc className="w-4 h-4 mr-2" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="activity">По активности</SelectItem>
+                  <SelectItem value="deadline">По дедлайну</SelectItem>
+                  <SelectItem value="priority">По приоритету</SelectItem>
+                  <SelectItem value="name">По названию</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant={viewMode === 'grid' ? 'default' : 'outline'}
+                  size="icon"
+                  onClick={() => setViewMode('grid')}
+                  className="rounded-2xl clay-button"
+                >
+                  <Grid className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant={viewMode === 'list' ? 'default' : 'outline'}
+                  size="icon"
+                  onClick={() => setViewMode('list')}
+                  className="rounded-2xl clay-button"
+                >
+                  <List className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Status Filter Tabs */}
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+        <CardContent className="p-6">
+          <div className="flex flex-wrap gap-2">
+            {statusFilters.map(filter => (
+              <Button
+                key={filter.key}
+                variant={activeFilter === filter.key ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setActiveFilter(filter.key)}
+                className={`rounded-2xl clay-button ${
+                  activeFilter === filter.key 
+                    ? 'bg-blue-500 text-white' 
+                    : 'text-gray-700 hover:bg-blue-100'
+                }`}
+              >
+                {filter.label}
+                <Badge variant="secondary" className="ml-2 bg-white/20">
+                  {filter.count}
+                </Badge>
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Projects Grid */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1, 2, 3, 4, 5, 6].map(i => (
+            <Card key={i} className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+              <CardContent className="p-6">
+                <div className="animate-pulse space-y-4">
+                  <div className="h-4 bg-gray-200 rounded-2xl clay-inner"></div>
+                  <div className="h-3 bg-gray-200 rounded-2xl clay-inner w-2/3"></div>
+                  <div className="flex gap-2">
+                    <div className="h-6 bg-gray-200 rounded-full clay-inner w-16"></div>
+                    <div className="h-6 bg-gray-200 rounded-full clay-inner w-20"></div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <>
+          {filteredProjects.length > 0 ? (
+            <div className={viewMode === 'grid' ? 
+              "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" : 
+              "space-y-4"
+            }>
+              {filteredProjects.map((project) => {
+                const projectTasks = tasks.filter(t => t.project_id === project.id);
+                const tasksInProgressCount = projectTasks.filter(t => ['todo', 'in_progress', 'review'].includes(t.status)).length;
+                const overdueTasksCount = projectTasks.filter(t => 
+                  t.due_date && new Date(t.due_date) < new Date() && t.status !== 'completed'
+                ).length;
+
+                return (
+                  <ProjectCard 
+                    key={project.id} 
+                    project={project} 
+                    viewMode={viewMode}
+                    tasksInProgress={tasksInProgressCount}
+                    overdueTasks={overdueTasksCount}
+                    onUpdate={loadData}
+                    onInvite={handleInviteClick}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+              <CardContent className="p-12 text-center">
+                <div className="w-24 h-24 bg-gradient-to-r from-blue-100 to-blue-200 rounded-full clay-inner mx-auto mb-6 flex items-center justify-center">
+                  <Target className="w-12 h-12 text-blue-500" />
+                </div>
+                <h3 className="text-xl font-semibold text-gray-800 mb-2">Нет проектов</h3>
+                <p className="text-gray-600 mb-6">
+                  Создайте свой первый проект, чтобы начать работу
+                </p>
+                <Button 
+                  onClick={() => setShowCreateDialog(true)}
+                  className="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white rounded-2xl clay-button"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Создать проект
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </>
+      )}
+
+      {/* Invite User Dialog */}
+      <Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
+        <InviteUserDialog 
+          projects={projects}
+          selectedProject={projectToInvite}
+          onSubmit={() => {
+            setShowInviteDialog(false);
+            setProjectToInvite(null);
+          }}
+        />
+      </Dialog>
+    </div>
+  );
+}

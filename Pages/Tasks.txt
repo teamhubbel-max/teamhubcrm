@@ -1,0 +1,422 @@
+
+import React, { useState, useEffect } from "react";
+import { Task, Project, User, ActivityLog, Notification } from "@/entities/all";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DragDropContext,
+  Droppable,
+  Draggable
+} from '@hello-pangea/dnd';
+import {
+  Plus,
+  Search,
+  Filter,
+  Calendar,
+  User as UserIcon,
+  Clock,
+  CheckCircle,
+  AlertCircle,
+  Kanban,
+  List as ListIcon
+} from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+import TaskCard from "../components/tasks/TaskCard";
+import CreateTaskDialog from "../components/tasks/CreateTaskDialog";
+import MatrixTaskBoard from "../components/tasks/MatrixTaskBoard";
+import TaskDetailDialog from "../components/tasks/TaskDetailDialog";
+import { createPageUrl } from '@/utils';
+
+const statusFilters = [
+  { value: 'all', label: 'Все задачи' },
+  { value: 'todo', label: 'К выполнению' },
+  { value: 'in_progress', label: 'В работе' },
+  { value: 'review', label: 'На проверке' },
+  { value: 'completed', label: 'Завершено' },
+  { value: 'cancelled', label: 'Отменено' }
+];
+
+const priorityFilters = [
+  { value: 'all', label: 'Все приоритеты' },
+  { value: 'low', label: 'Низкий' },
+  { value: 'medium', label: 'Средний' },
+  { value: 'high', label: 'Высокий' },
+  { value: 'urgent', label: 'Срочный' }
+];
+
+export default function Tasks() {
+  const [tasks, setTasks] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [filteredTasks, setFilteredTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [projectFilter, setProjectFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("kanban");
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [selectedTask, setSelectedTask] = useState(null);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  useEffect(() => {
+    filterTasks();
+  }, [tasks, searchQuery, statusFilter, priorityFilter, projectFilter]);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [tasksData, projectsData] = await Promise.all([
+        Task.list("-created_date"),
+        Project.list("-created_date")
+      ]);
+      setTasks(tasksData);
+      setProjects(projectsData);
+    } catch (error) {
+      console.error("Ошибка загрузки данных:", error);
+    }
+    setLoading(false);
+  };
+
+  const filterTasks = () => {
+    let filtered = [...tasks];
+
+    if (searchQuery) {
+      filtered = filtered.filter(task =>
+        task.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        task.description?.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+
+    if (statusFilter !== 'all') {
+      filtered = filtered.filter(task => task.status === statusFilter);
+    }
+
+    if (priorityFilter !== 'all') {
+      filtered = filtered.filter(task => task.priority === priorityFilter);
+    }
+
+    if (projectFilter !== 'all') {
+      filtered = filtered.filter(task => task.project_id === projectFilter);
+    }
+
+    setFilteredTasks(filtered);
+  };
+
+  const handleCreateTask = async (taskData) => {
+    try {
+      const currentUser = await User.me();
+      const newTask = await Task.create(taskData);
+      
+      // Create notification for assignee
+      if (newTask.assignee_id && newTask.assignee_id !== currentUser.id) {
+        const project = projects.find(p => p.id === newTask.project_id);
+        await Notification.create({
+          user_id: newTask.assignee_id,
+          message: `Вам назначена новая задача: "${newTask.title}"${project ? ` в проекте "${project.title}"` : ''}`,
+          type: 'new_task',
+          link: createPageUrl(`project-detail?projectId=${newTask.project_id}`)
+        });
+      }
+      
+      await ActivityLog.create({
+          user_id: currentUser.id,
+          user_name: currentUser.full_name || currentUser.email,
+          action_type: 'task_created',
+          action_description: 'создал(а) задачу',
+          target_id: newTask.id,
+          target_name: newTask.title,
+          target_type: 'Task',
+          project_id: newTask.project_id
+      });
+
+      setShowCreateDialog(false);
+      loadData();
+    } catch (error) {
+      console.error("Ошибка создания задачи:", error);
+    }
+  };
+
+  const handleTaskUpdate = async (taskId, updates) => {
+    try {
+      const currentUser = await User.me();
+      const originalTask = tasks.find(t => t.id === taskId);
+      if (!originalTask) return;
+
+      await Task.update(taskId, updates);
+      
+      // Create notification on re-assignment
+      if (updates.assignee_id && updates.assignee_id !== originalTask.assignee_id && updates.assignee_id !== currentUser.id) {
+        const project = projects.find(p => p.id === originalTask.project_id);
+        await Notification.create({
+          user_id: updates.assignee_id,
+          message: `Вас назначили исполнителем задачи: "${originalTask.title}"${project ? ` в проекте "${project.title}"` : ''}`,
+          type: 'task_reassigned',
+          link: createPageUrl(`project-detail?projectId=${originalTask.project_id}`)
+        });
+      }
+      
+      let action_type = 'task_updated';
+      let action_description = 'обновил(а) задачу';
+
+      if (updates.status && updates.status !== originalTask.status) {
+          if(updates.status === 'completed') {
+              action_type = 'task_completed';
+              action_description = 'завершил(а) задачу';
+          } else {
+              action_description = `изменил(а) статус задачи с "${originalTask.status}" на "${updates.status}"`;
+          }
+      } else if (updates.priority && updates.priority !== originalTask.priority) {
+          action_description = `изменил(а) приоритет задачи с "${originalTask.priority}" на "${updates.priority}"`;
+      } else if (updates.assigned_to && updates.assigned_to !== originalTask.assigned_to) {
+          // This would require fetching user names for better description
+          action_description = `изменил(а) ответственного задачи`;
+      } else if (updates.title && updates.title !== originalTask.title) {
+          action_description = `изменил(а) название задачи`;
+      } else if (updates.description && updates.description !== originalTask.description) {
+          action_description = `изменил(а) описание задачи`;
+      }
+      // Add more specific descriptions for other updates as needed
+
+      await ActivityLog.create({
+          user_id: currentUser.id,
+          user_name: currentUser.full_name || currentUser.email,
+          action_type: action_type,
+          action_description: action_description,
+          target_id: originalTask.id,
+          target_name: originalTask.title,
+          target_type: 'Task',
+          project_id: originalTask.project_id
+      });
+
+      loadData();
+    } catch (error) {
+      console.error("Ошибка обновления задачи:", error);
+    }
+  };
+
+  const handleTaskSelect = (task) => {
+    setSelectedTask(task);
+  };
+
+  const handleCloseTaskDialog = () => {
+    setSelectedTask(null);
+    loadData(); // Reload data to reflect any changes made in the detail dialog
+  };
+
+  const handleDragEnd = async (result) => {
+    if (!result.destination) return;
+
+    const { draggableId, destination } = result;
+    const newStatus = destination.droppableId;
+
+    await handleTaskUpdate(draggableId, { status: newStatus });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Задачи</h1>
+          <p className="text-gray-600">Отслеживайте прогресс и управляйте задачами команды</p>
+        </div>
+
+        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+          <DialogTrigger asChild>
+            <Button className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button">
+              <Plus className="w-4 h-4 mr-2" />
+              Новая задача
+            </Button>
+          </DialogTrigger>
+          <CreateTaskDialog
+            projects={projects}
+            onSubmit={handleCreateTask}
+          />
+        </Dialog>
+      </div>
+
+      {/* Filters */}
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+        <CardContent className="p-6">
+          <div className="flex flex-col lg:flex-row gap-4 items-end">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <Input
+                placeholder="Поиск задач..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 bg-white/60 clay-inner border-0 rounded-2xl"
+              />
+            </div>
+
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-full lg:w-48 bg-white/60 clay-inner border-0 rounded-2xl">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusFilters.map(option => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+              <SelectTrigger className="w-full lg:w-48 bg-white/60 clay-inner border-0 rounded-2xl">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {priorityFilters.map(option => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select value={projectFilter} onValueChange={setProjectFilter}>
+              <SelectTrigger className="w-full lg:w-48 bg-white/60 clay-inner border-0 rounded-2xl">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Все проекты</SelectItem>
+                {projects.map(project => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant={viewMode === 'kanban' ? 'default' : 'outline'}
+                size="icon"
+                onClick={() => setViewMode('kanban')}
+                className="rounded-2xl clay-button"
+              >
+                <Kanban className="w-4 h-4" />
+              </Button>
+              <Button
+                variant={viewMode === 'list' ? 'default' : 'outline'}
+                size="icon"
+                onClick={() => setViewMode('list')}
+                className="rounded-2xl clay-button"
+              >
+                <ListIcon className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Tasks */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1, 2, 3, 4, 5, 6].map(i => (
+            <Card key={i} className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+              <CardContent className="p-6">
+                <div className="animate-pulse space-y-4">
+                  <div className="h-4 bg-gray-200 rounded-2xl clay-inner"></div>
+                  <div className="h-3 bg-gray-200 rounded-2xl clay-inner w-2/3"></div>
+                  <div className="flex gap-2">
+                    <div className="h-6 bg-gray-200 rounded-full clay-inner w-16"></div>
+                    <div className="h-6 bg-gray-200 rounded-full clay-inner w-20"></div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <>
+          {viewMode === 'kanban' ? (
+            <MatrixTaskBoard
+              tasks={filteredTasks}
+              projectMembers={[]} // Empty since we don't have project members context here
+              onDragEnd={handleDragEnd}
+              onTaskUpdate={handleTaskUpdate}
+              onTaskSelect={handleTaskSelect}
+            />
+          ) : (
+            <div className="space-y-4">
+              {filteredTasks.map(task => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  project={projects.find(p => p.id === task.project_id)}
+                  onUpdate={handleTaskUpdate}
+                  viewMode="list"
+                  onClick={handleTaskSelect} // Pass handleTaskSelect for click event
+                />
+              ))}
+            </div>
+          )}
+
+          {filteredTasks.length === 0 && (
+            <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+              <CardContent className="p-12 text-center">
+                <div className="w-24 h-24 bg-gradient-to-r from-purple-100 to-blue-100 rounded-full clay-inner mx-auto mb-6 flex items-center justify-center">
+                  <CheckCircle className="w-12 h-12 text-gray-400" />
+                </div>
+                <h3 className="text-xl font-semibold text-gray-800 mb-2">Задачи не найдены</h3>
+                <p className="text-gray-600 mb-6">
+                  {searchQuery || statusFilter !== 'all' || priorityFilter !== 'all' || projectFilter !== 'all'
+                    ? "Попробуйте изменить параметры поиска"
+                    : "Создайте первую задачу для начала работы"
+                  }
+                </p>
+                {(!searchQuery && statusFilter === 'all' && priorityFilter === 'all' && projectFilter === 'all') && (
+                  <Button
+                    onClick={() => setShowCreateDialog(true)}
+                    className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Создать первую задачу
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </>
+      )}
+
+      {selectedTask && (
+        <Dialog open={!!selectedTask} onOpenChange={(isOpen) => !isOpen && handleCloseTaskDialog()}>
+          <CreateTaskDialog
+            projects={projects}
+            projectMembers={[]} // Add project members if available
+            task={selectedTask}
+            onSubmit={async (taskData) => {
+              try {
+                await Task.update(selectedTask.id, taskData);
+                handleCloseTaskDialog();
+              } catch (error) {
+                console.error("Ошибка обновления задачи:", error);
+              }
+            }}
+          />
+        </Dialog>
+      )}
+    </div>
+  );
+}

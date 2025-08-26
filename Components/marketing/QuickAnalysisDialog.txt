@@ -1,0 +1,331 @@
+
+import React, { useState } from 'react';
+import { InvokeLLM } from "@/integrations/Core";
+import { DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { 
+  Target,
+  Loader2, 
+  Sparkles,
+  Users,
+  Heart,
+  MessageCircle,
+  Lightbulb,
+  Copy,
+  Download,
+  Save // Added Save icon
+} from "lucide-react";
+
+const questions = [
+  {
+    id: 'result',
+    title: 'Какой результат хочет получить наш клиент?',
+    icon: Target,
+    color: 'bg-blue-100 text-blue-800'
+  },
+  {
+    id: 'purpose',
+    title: 'Для чего нашему клиенту этот результат?',
+    icon: Heart,
+    color: 'bg-red-100 text-red-800'
+  },
+  {
+    id: 'audience',
+    title: 'Кто в действительности этого хочет?',
+    icon: Users,
+    color: 'bg-green-100 text-green-800'
+  },
+  {
+    id: 'content',
+    title: 'Какой информацией мы можем заинтересовать данные сегменты?',
+    icon: MessageCircle,
+    color: 'bg-purple-100 text-purple-800'
+  }
+];
+
+export default function QuickAnalysisDialog({ onSave, onClose }) { // Added onSave prop
+  const [category, setCategory] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [results, setResults] = useState({});
+  const [currentStep, setCurrentStep] = useState('');
+  const [isDone, setIsDone] = useState(false); // New state to track completion
+
+  const analyzeCategory = async () => {
+    if (!category.trim()) {
+      alert('Пожалуйста, укажите категорию товаров или услуг');
+      return;
+    }
+
+    setAnalyzing(true);
+    setIsDone(false); // Reset isDone at the start of analysis
+    setProgress(0);
+    setResults({});
+
+    const analysisResults = {};
+
+    for (let i = 0; i < questions.length; i++) {
+      const question = questions[i];
+      setCurrentStep(question.title);
+      setProgress((i / questions.length) * 100);
+
+      try {
+        const response = await InvokeLLM({
+          prompt: `Ты маркетинговый аналитик. Анализируй категорию: "${category}".
+          
+          Вопрос: ${question.title}
+          
+          Дай 10 конкретных, детальных и разнообразных ответов. Каждый ответ должен быть:
+          - Специфичным для данной категории
+          - Практичным и применимым
+          - Отличающимся от других ответов
+          - Длиной 1-2 предложения
+          
+          Формат ответа - просто список из 10 пунктов, каждый с новой строки.`,
+          response_json_schema: {
+            type: "object",
+            properties: {
+              answers: {
+                type: "array",
+                items: { type: "string" },
+                description: "Массив из 10 ответов"
+              }
+            }
+          }
+        });
+        
+        analysisResults[question.id] = response.answers || [];
+      } catch (error) {
+        console.error(`Ошибка анализа вопроса ${question.id}:`, error);
+        analysisResults[question.id] = [`Ошибка при анализе: ${error.message}`];
+      }
+    }
+
+    setResults(analysisResults);
+    setProgress(100);
+    setAnalyzing(false);
+    setCurrentStep('');
+    setIsDone(true); // Set isDone to true when analysis is complete
+  };
+
+  const handleSave = () => { // New save handler
+    if (onSave) {
+      onSave({ category, results });
+    }
+  };
+
+  const copyToClipboard = (text) => {
+    navigator.clipboard.clipboard.writeText(text); // Corrected clipboard method
+    // Можно добавить toast уведомление
+  };
+
+  const exportResults = () => {
+    const exportData = {
+      category,
+      analysis_date: new Date().toISOString(),
+      results: questions.map(q => ({
+        question: q.title,
+        answers: results[q.id] || []
+      }))
+    };
+    
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `quick-analysis-${category.replace(/\s+/g, '-').toLowerCase()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <DialogContent className="sm:max-w-6xl max-h-[90vh] overflow-hidden bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+      <DialogHeader>
+        <DialogTitle className="text-2xl font-bold text-gray-800 flex items-center gap-3">
+          <Target className="w-6 h-6 text-blue-600" />
+          Быстрый анализ аудитории
+        </DialogTitle>
+        <p className="text-gray-600">
+          Получите AI-анализ вашей целевой аудитории и направления для контента
+        </p>
+      </DialogHeader>
+
+      <div className="space-y-6">
+        {/* Input Section */}
+        <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+          <CardContent className="p-6">
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="category" className="text-gray-700 font-medium">
+                  Категория товаров или услуг
+                </Label>
+                <Input
+                  id="category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  placeholder="Например: Отопительные котлы, Веб-дизайн, Фитнес-тренировки"
+                  className="mt-2 bg-white/60 clay-inner border-0 rounded-2xl"
+                  disabled={analyzing || isDone} // Disable input if analyzing or done
+                />
+              </div>
+              
+              <div className="flex justify-end gap-3">
+                {isDone && ( // Show Export and Save buttons only when analysis is done
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={exportResults}
+                      className="rounded-2xl clay-button"
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      Экспорт
+                    </Button>
+                    <Button
+                      onClick={handleSave}
+                      className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600 text-white rounded-2xl clay-button"
+                    >
+                      <Save className="w-4 h-4 mr-2" />
+                      Сохранить анализ
+                    </Button>
+                  </>
+                )}
+                {!isDone && ( // Show Analyze button only when analysis is not done
+                  <Button
+                    onClick={analyzeCategory}
+                    disabled={analyzing || !category.trim()}
+                    className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white rounded-2xl clay-button"
+                  >
+                    {analyzing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Анализирую...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4 mr-2" />
+                        Начать анализ
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Progress */}
+        {analyzing && (
+          <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+            <CardContent className="p-6">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-600">Анализ в процессе...</span>
+                  <span className="text-sm font-medium">{Math.round(progress)}%</span>
+                </div>
+                <Progress value={progress} className="w-full" />
+                {currentStep && (
+                  <p className="text-xs text-gray-500">{currentStep}</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Results */}
+        {Object.keys(results).length > 0 && (
+          <div className="space-y-6 max-h-[50vh] overflow-y-auto">
+            <Tabs defaultValue={questions[0].id} className="w-full">
+              <TabsList className="grid w-full grid-cols-4 bg-gray-100 rounded-2xl">
+                {questions.map((question, index) => (
+                  <TabsTrigger 
+                    key={question.id} 
+                    value={question.id} 
+                    className="rounded-xl text-xs"
+                  >
+                    <question.icon className="w-4 h-4 mr-1" />
+                    {index + 1}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+
+              {questions.map((question) => (
+                <TabsContent key={question.id} value={question.id} className="mt-6">
+                  <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-3">
+                        <div className={`p-2 rounded-xl ${question.color}`}>
+                          <question.icon className="w-5 h-5" />
+                        </div>
+                        {question.title}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {(results[question.id] || []).map((answer, index) => (
+                          <div key={index} className="group relative">
+                            <div className="bg-white/80 p-4 rounded-xl clay-inner hover:bg-white/90 transition-all">
+                              <div className="flex items-start justify-between">
+                                <div className="flex-1">
+                                  <Badge variant="outline" className="mb-2 text-xs">
+                                    Ответ {index + 1}
+                                  </Badge>
+                                  <p className="text-gray-700 leading-relaxed">{answer}</p>
+                                </div>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => copyToClipboard(answer)}
+                                  className="opacity-0 group-hover:opacity-100 transition-opacity ml-2"
+                                >
+                                  <Copy className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      
+                      {(results[question.id] || []).length === 0 && (
+                        <div className="text-center py-8 text-gray-500">
+                          <Lightbulb className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                          <p>Ответы появятся здесь после анализа</p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              ))}
+            </Tabs>
+          </div>
+        )}
+
+        {/* Summary */}
+        {Object.keys(results).length > 0 && (
+          <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200 rounded-2xl clay-shadow">
+            <CardContent className="p-6">
+              <div className="flex items-start gap-4">
+                <div className="p-3 bg-blue-500 rounded-2xl">
+                  <Lightbulb className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-gray-800 mb-2">Результат анализа</h3>
+                  <p className="text-gray-700 leading-relaxed">
+                    На основе анализа категории "{category}" получено {Object.values(results).flat().length} инсайтов 
+                    для понимания целевой аудитории и создания релевантного контента. 
+                    Используйте эти данные для разработки маркетинговой стратегии и контент-плана.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </DialogContent>
+  );
+}

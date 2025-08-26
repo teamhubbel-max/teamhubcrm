@@ -1,0 +1,385 @@
+import React, { useState } from 'react';
+import { InvokeLLM } from "@/integrations/Core";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { 
+  Github, 
+  Loader2, 
+  Search, 
+  GitPullRequest, 
+  Clock, 
+  Users, 
+  MessageSquare,
+  CheckCircle,
+  AlertCircle,
+  ExternalLink
+} from "lucide-react";
+import { format } from 'date-fns';
+import { ru } from 'date-fns/locale';
+
+export default function GitHubAnalyzer() {
+  const [repoUrl, setRepoUrl] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [results, setResults] = useState(null);
+  const [analysisHistory, setAnalysisHistory] = useState([]);
+
+  const analyzeRepository = async () => {
+    if (!repoUrl.trim()) {
+      alert('Пожалуйста, введите URL GitHub репозитория');
+      return;
+    }
+
+    setAnalyzing(true);
+    try {
+      const response = await InvokeLLM({
+        prompt: `Проанализируй GitHub репозиторий: "${repoUrl}". 
+        Получи следующую информацию:
+        1. Основная информация о репозитории (название, описание, язык программирования, количество звезд, форков)
+        2. Последние Pull Requests с их статусами, авторами, временем создания и количеством комментариев
+        3. Активность разработчиков за последний месяц
+        4. Статистика по issues (открытые/закрытые)
+        5. Рекомендации по развитию проекта`,
+        add_context_from_internet: true,
+        response_json_schema: {
+          type: "object",
+          properties: {
+            repository_info: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                description: { type: "string" },
+                language: { type: "string" },
+                stars: { type: "number" },
+                forks: { type: "number" },
+                watchers: { type: "number" },
+                last_updated: { type: "string" }
+              }
+            },
+            pull_requests: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  title: { type: "string" },
+                  pr_number: { type: "string" },
+                  author: { type: "string" },
+                  time_opened: { type: "string" },
+                  status: { type: "string" },
+                  comments: { type: "number" }
+                }
+              }
+            },
+            developer_activity: {
+              type: "object",
+              properties: {
+                active_contributors: { type: "number" },
+                commits_last_month: { type: "number" },
+                avg_commits_per_week: { type: "number" }
+              }
+            },
+            issues_statistics: {
+              type: "object",
+              properties: {
+                open_issues: { type: "number" },
+                closed_issues: { type: "number" },
+                avg_close_time: { type: "string" }
+              }
+            },
+            recommendations: {
+              type: "array",
+              items: { type: "string" }
+            }
+          }
+        }
+      });
+
+      const newResult = {
+        url: repoUrl,
+        timestamp: new Date().toISOString(),
+        data: response
+      };
+
+      setResults(newResult);
+      setAnalysisHistory(prev => [newResult, ...prev.slice(0, 4)]);
+      setRepoUrl('');
+    } catch (error) {
+      console.error("Ошибка анализа репозитория:", error);
+      alert('Произошла ошибка при анализе репозитория');
+    }
+    setAnalyzing(false);
+  };
+
+  const getStatusColor = (status) => {
+    const statusLower = status?.toLowerCase() || '';
+    if (statusLower.includes('merged') || statusLower.includes('closed')) {
+      return 'bg-green-100 text-green-800';
+    }
+    if (statusLower.includes('open') || statusLower.includes('pending')) {
+      return 'bg-blue-100 text-blue-800';
+    }
+    if (statusLower.includes('draft')) {
+      return 'bg-gray-100 text-gray-800';
+    }
+    return 'bg-yellow-100 text-yellow-800';
+  };
+
+  const getStatusIcon = (status) => {
+    const statusLower = status?.toLowerCase() || '';
+    if (statusLower.includes('merged') || statusLower.includes('closed')) {
+      return <CheckCircle className="w-4 h-4" />;
+    }
+    return <GitPullRequest className="w-4 h-4" />;
+  };
+
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-gray-800">
+          <Github className="w-5 h-5" />
+          Анализ GitHub репозиториев
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Repository URL Input */}
+        <div className="flex gap-3">
+          <div className="flex-1 relative">
+            <Github className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+            <Input
+              placeholder="https://github.com/owner/repository"
+              value={repoUrl}
+              onChange={(e) => setRepoUrl(e.target.value)}
+              className="pl-10 bg-white/60 clay-inner border-0 rounded-2xl"
+              disabled={analyzing}
+            />
+          </div>
+          <Button 
+            onClick={analyzeRepository}
+            disabled={analyzing || !repoUrl.trim()}
+            className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button"
+          >
+            {analyzing ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Анализирую...
+              </>
+            ) : (
+              <>
+                <Search className="w-4 h-4 mr-2" />
+                Анализировать
+              </>
+            )}
+          </Button>
+        </div>
+
+        {/* Results */}
+        {results && (
+          <Tabs defaultValue="overview" className="w-full">
+            <TabsList className="grid w-full grid-cols-4 bg-gray-100 rounded-2xl">
+              <TabsTrigger value="overview" className="rounded-xl">Обзор</TabsTrigger>
+              <TabsTrigger value="pullrequests" className="rounded-xl">Pull Requests</TabsTrigger>
+              <TabsTrigger value="activity" className="rounded-xl">Активность</TabsTrigger>
+              <TabsTrigger value="recommendations" className="rounded-xl">Рекомендации</TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="overview" className="space-y-4">
+              <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
+                      <Github className="w-5 h-5" />
+                      {results.data.repository_info?.name || 'Репозиторий'}
+                    </h3>
+                    <p className="text-gray-600">{results.data.repository_info?.description}</p>
+                  </div>
+                  <a 
+                    href={results.url} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:text-blue-800"
+                  >
+                    <ExternalLink className="w-5 h-5" />
+                  </a>
+                </div>
+                
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-yellow-600">
+                      {results.data.repository_info?.stars || 0}
+                    </div>
+                    <div className="text-sm text-gray-600">Звезды</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-blue-600">
+                      {results.data.repository_info?.forks || 0}
+                    </div>
+                    <div className="text-sm text-gray-600">Форки</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-green-600">
+                      {results.data.issues_statistics?.open_issues || 0}
+                    </div>
+                    <div className="text-sm text-gray-600">Открытые Issues</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-purple-600">
+                      {results.data.developer_activity?.active_contributors || 0}
+                    </div>
+                    <div className="text-sm text-gray-600">Контрибьюторы</div>
+                  </div>
+                </div>
+              </div>
+              
+              {results.data.repository_info?.language && (
+                <Badge className="bg-gray-100 text-gray-700 border-0">
+                  {results.data.repository_info.language}
+                </Badge>
+              )}
+            </TabsContent>
+
+            <TabsContent value="pullrequests" className="space-y-4">
+              {results.data.pull_requests?.length > 0 ? (
+                results.data.pull_requests.map((pr, index) => (
+                  <div key={index} className="bg-white/40 rounded-2xl p-4 clay-inner">
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1">
+                        <h4 className="font-medium text-gray-800 mb-1">#{pr.pr_number} {pr.title}</h4>
+                        <div className="flex items-center gap-4 text-sm text-gray-600">
+                          <div className="flex items-center gap-1">
+                            <Users className="w-3 h-3" />
+                            {pr.author}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {pr.time_opened}
+                          </div>
+                          {pr.comments > 0 && (
+                            <div className="flex items-center gap-1">
+                              <MessageSquare className="w-3 h-3" />
+                              {pr.comments}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <Badge className={`${getStatusColor(pr.status)} border-0 flex items-center gap-1`}>
+                        {getStatusIcon(pr.status)}
+                        {pr.status}
+                      </Badge>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="text-center py-8 text-gray-500">
+                  <GitPullRequest className="w-16 h-16 mx-auto mb-4 opacity-50" />
+                  <p>Pull Requests не найдены</p>
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="activity" className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                  <h4 className="font-semibold text-gray-800 mb-3">Активность разработчиков</h4>
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Коммиты за месяц</span>
+                      <span className="font-semibold text-blue-600">
+                        {results.data.developer_activity?.commits_last_month || 0}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Средние коммиты/неделю</span>
+                      <span className="font-semibold text-green-600">
+                        {results.data.developer_activity?.avg_commits_per_week || 0}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Активные контрибьюторы</span>
+                      <span className="font-semibold text-purple-600">
+                        {results.data.developer_activity?.active_contributors || 0}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                  <h4 className="font-semibold text-gray-800 mb-3">Статистика Issues</h4>
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Открытые Issues</span>
+                      <Badge className="bg-red-100 text-red-800 border-0">
+                        {results.data.issues_statistics?.open_issues || 0}
+                      </Badge>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Закрытые Issues</span>
+                      <Badge className="bg-green-100 text-green-800 border-0">
+                        {results.data.issues_statistics?.closed_issues || 0}
+                      </Badge>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Среднее время закрытия</span>
+                      <span className="text-sm text-gray-600">
+                        {results.data.issues_statistics?.avg_close_time || 'N/A'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="recommendations" className="space-y-4">
+              <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+                <h4 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-blue-500" />
+                  Рекомендации по развитию
+                </h4>
+                <div className="space-y-3">
+                  {results.data.recommendations?.map((recommendation, index) => (
+                    <div key={index} className="bg-blue-50 rounded-xl p-3 border-l-4 border-blue-500">
+                      <p className="text-sm text-gray-700">{recommendation}</p>
+                    </div>
+                  )) || <span className="text-gray-500 text-sm">Рекомендации не найдены</span>}
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+        )}
+
+        {/* Analysis History */}
+        {analysisHistory.length > 0 && (
+          <div className="bg-white/40 rounded-2xl p-4 clay-inner">
+            <h4 className="font-semibold text-gray-800 mb-3">История анализов</h4>
+            <div className="space-y-2">
+              {analysisHistory.map((analysis, index) => (
+                <div key={index} className="flex items-center justify-between p-2 hover:bg-white/50 rounded-xl transition-colors">
+                  <div className="flex items-center gap-2">
+                    <Github className="w-4 h-4 text-gray-400" />
+                    <span className="text-sm text-gray-700 truncate max-w-xs">
+                      {analysis.data.repository_info?.name || analysis.url}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge className="bg-gray-100 text-gray-700 border-0 text-xs">
+                      {analysis.data.repository_info?.stars || 0} ⭐
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setResults(analysis)}
+                      className="text-gray-400 hover:text-blue-600 rounded-full w-6 h-6"
+                    >
+                      <Search className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

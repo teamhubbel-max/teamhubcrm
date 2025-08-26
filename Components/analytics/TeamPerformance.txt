@@ -1,0 +1,55 @@
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Users, TrendingUp } from "lucide-react";
+
+export default function TeamPerformance({ tasks }) {
+  // Mock team data since we don't have user assignments
+  const teamData = [
+    { name: 'Анна Смирнова', tasksCompleted: 8, tasksTotal: 12, efficiency: 85 },
+    { name: 'Максим Петров', tasksCompleted: 6, tasksTotal: 10, efficiency: 78 },
+    { name: 'Елена Козлова', tasksCompleted: 9, tasksTotal: 11, efficiency: 92 },
+    { name: 'Дмитрий Новиков', tasksCompleted: 5, tasksTotal: 8, efficiency: 73 },
+  ];
+
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-gray-800">
+          <Users className="w-5 h-5" />
+          KPI участников проекта
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-6">
+          {teamData.map((member, index) => (
+            <div key={index} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 bg-gradient-to-r from-purple-400 to-blue-400 rounded-full clay-shadow flex items-center justify-center">
+                    <span className="text-white font-medium text-xs">
+                      {member.name.split(' ').map(n => n[0]).join('')}
+                    </span>
+                  </div>
+                  <div>
+                    <h4 className="font-medium text-gray-800">{member.name}</h4>
+                    <p className="text-sm text-gray-500">
+                      {member.tasksCompleted} из {member.tasksTotal} задач
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-green-500" />
+                  <span className="text-sm font-semibold text-gray-700">
+                    {member.efficiency}%
+                  </span>
+                </div>
+              </div>
+              <Progress value={member.efficiency} className="h-2" />
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

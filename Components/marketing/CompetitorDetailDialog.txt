@@ -1,0 +1,615 @@
+
+import React, { useState } from 'react';
+import { Competitor } from "@/entities/all";
+import { DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Separator } from "@/components/ui/separator";
+import { 
+  ExternalLink, 
+  Star, 
+  TrendingUp, 
+  AlertTriangle, 
+  Save, 
+  Loader2, 
+  FileText, 
+  X, 
+  SearchCheck,
+  Building,
+  Users,
+  Phone,
+  Mail,
+  MapPin,
+  Calendar,
+  Facebook,
+  Instagram,
+  Twitter,
+  Linkedin,
+  Youtube,
+  MessageCircle
+} from "lucide-react";
+
+const InfoField = ({ label, children }) => (
+  <div className="space-y-1">
+    <Label className="text-xs text-gray-500 uppercase tracking-wide">{label}</Label>
+    <div className="text-sm text-gray-800">{children || 'Не указано'}</div>
+  </div>
+);
+
+const EditableField = ({ label, value, onChange, placeholder, type = "text", colSpan }) => (
+  <div className={colSpan ? `col-span-${colSpan}` : ''}>
+    <div className="space-y-2">
+      <Label className="text-sm text-gray-700">{label}</Label>
+      <Input
+        type={type}
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="bg-white/60 clay-inner border-0 rounded-xl"
+      />
+    </div>
+  </div>
+);
+
+const SocialMediaInput = ({ platform, icon: Icon, value, onChange, placeholder }) => (
+  <div className="flex items-center space-x-3">
+    <Icon className="w-5 h-5 text-gray-500" />
+    <div className="flex-1">
+      <Input
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="bg-white/60 clay-inner border-0 rounded-xl text-sm"
+      />
+    </div>
+  </div>
+);
+
+export default function CompetitorDetailDialog({ competitor, onSave, onClose }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  
+  const [editData, setEditData] = useState({
+    ...competitor,
+    company_info: competitor.company_info || {},
+    social_media: competitor.social_media || {},
+    serp_analysis: competitor.serp_analysis || {}
+  });
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await Competitor.update(competitor.id, editData);
+      onSave(editData);
+    } catch (error) {
+      console.error("Ошибка сохранения:", error);
+    }
+    setSaving(false);
+    setIsEditing(false);
+  };
+
+  const updateCompanyInfo = (field, value) => {
+    setEditData(prev => ({
+      ...prev,
+      company_info: {
+        ...prev.company_info,
+        [field]: value
+      }
+    }));
+  };
+
+  const updateSocialMedia = (platform, url) => {
+    setEditData(prev => ({
+      ...prev,
+      social_media: {
+        ...prev.social_media,
+        [platform]: url
+      }
+    }));
+  };
+
+  const updateSerpAnalysis = (field, value) => {
+    setEditData(prev => ({
+      ...prev,
+      serp_analysis: {
+        ...prev.serp_analysis,
+        [field]: value
+      }
+    }));
+  };
+
+  const updateStrengthsWeaknesses = (type, items) => {
+    setEditData(prev => ({
+      ...prev,
+      [type]: items
+    }));
+  };
+
+  const addStrengthWeakness = (type) => {
+    const newItem = prompt(`Добавить ${type === 'strengths' ? 'сильную сторону' : 'слабую сторону'}:`);
+    if (newItem) {
+      const current = editData[type] || [];
+      updateStrengthsWeaknesses(type, [...current, newItem]);
+    }
+  };
+
+  const removeStrengthWeakness = (type, index) => {
+    const current = editData[type] || [];
+    updateStrengthsWeaknesses(type, current.filter((_, i) => i !== index));
+  };
+
+  return (
+    <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-hidden bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+      <DialogHeader className="pb-4">
+        <div className="flex items-start justify-between">
+          <div>
+            <DialogTitle className="text-2xl font-bold text-gray-800 flex items-center gap-3">
+              {editData.name}
+              {editData.rating && (
+                <div className="flex items-center gap-1">
+                  <Star className="w-5 h-5 text-yellow-500 fill-current" />
+                  <span className="text-lg">{editData.rating}</span>
+                </div>
+              )}
+            </DialogTitle>
+            <DialogDescription className="text-gray-600 mt-1">
+              {editData.industry}
+            </DialogDescription>
+            {editData.website && (
+              <a 
+                href={editData.website} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-blue-600 hover:text-blue-800 text-sm flex items-center gap-1 mt-2"
+              >
+                <ExternalLink className="w-4 h-4" />
+                {editData.website}
+              </a>
+            )}
+          </div>
+          
+          <div className="flex gap-2">
+            {!isEditing ? (
+              <Button
+                variant="outline"
+                onClick={() => setIsEditing(true)}
+                className="rounded-xl clay-button"
+              >
+                <FileText className="w-4 h-4 mr-2" />
+                Редактировать
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setIsEditing(false)}
+                  className="rounded-xl"
+                >
+                  Отмена
+                </Button>
+                <Button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="bg-gradient-to-r from-green-500 to-blue-500 text-white rounded-xl clay-button"
+                >
+                  {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                  Сохранить
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </DialogHeader>
+
+      <Tabs defaultValue="overview" className="flex-1 overflow-hidden flex flex-col">
+        <TabsList className="grid w-full grid-cols-5 bg-gray-100 rounded-2xl">
+          <TabsTrigger value="overview" className="rounded-xl">Обзор</TabsTrigger>
+          <TabsTrigger value="company" className="rounded-xl">Реквизиты</TabsTrigger>
+          <TabsTrigger value="social" className="rounded-xl">Соцсети</TabsTrigger>
+          <TabsTrigger value="analysis" className="rounded-xl">Анализ</TabsTrigger>
+          <TabsTrigger value="notes" className="rounded-xl">Заметки</TabsTrigger>
+        </TabsList>
+
+        <div className="mt-6 overflow-y-auto max-h-[60vh] pr-4"> {/* Added pr-4 for scrollbar space */}
+          <TabsContent value="overview" className="space-y-6 mt-0">
+            {/* Description */}
+            <div>
+              <h3 className="text-lg font-semibold text-gray-800 mb-3">Описание</h3>
+              <p className="text-gray-600 leading-relaxed">{editData.description || 'Описание отсутствует.'}</p>
+            </div>
+
+            {/* Strengths & Weaknesses */}
+            <div className="grid md:grid-cols-2 gap-6">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="font-semibold text-gray-800 flex items-center gap-2">
+                    <TrendingUp className="w-5 h-5 text-green-600" />
+                    Сильные стороны
+                  </h4>
+                  {isEditing && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => addStrengthWeakness('strengths')}
+                      className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 p-1 rounded-full"
+                    >
+                      <X className="w-4 h-4 rotate-45" />
+                    </Button>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  {(editData.strengths && editData.strengths.length > 0) ? (
+                    (editData.strengths || []).map((strength, index) => (
+                      <div key={index} className="flex items-center justify-between bg-green-50 p-3 rounded-xl">
+                        <span className="text-sm text-green-800">{strength}</span>
+                        {isEditing && (
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => removeStrengthWeakness('strengths', index)}
+                            className="text-red-500 hover:bg-red-100 p-1 rounded-full"
+                          >
+                            <X className="w-3 h-3" />
+                          </Button>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-gray-500">Не указано</p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="font-semibold text-gray-800 flex items-center gap-2">
+                    <AlertTriangle className="w-5 h-5 text-orange-600" />
+                    Слабые стороны
+                  </h4>
+                  {isEditing && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => addStrengthWeakness('weaknesses')}
+                      className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 p-1 rounded-full"
+                    >
+                      <X className="w-4 h-4 rotate-45" />
+                    </Button>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  {(editData.weaknesses && editData.weaknesses.length > 0) ? (
+                    (editData.weaknesses || []).map((weakness, index) => (
+                      <div key={index} className="flex items-center justify-between bg-orange-50 p-3 rounded-xl">
+                        <span className="text-sm text-orange-800">{weakness}</span>
+                        {isEditing && (
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => removeStrengthWeakness('weaknesses', index)}
+                            className="text-red-500 hover:bg-red-100 p-1 rounded-full"
+                          >
+                            <X className="w-3 h-3" />
+                          </Button>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-gray-500">Не указано</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="company" className="space-y-6 mt-0">
+            <div className="bg-white/40 p-6 rounded-2xl clay-inner">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                <Building className="w-5 h-5" />
+                Реквизиты компании
+              </h3>
+              
+              {isEditing ? (
+                <div className="grid md:grid-cols-2 gap-4">
+                  <EditableField
+                    label="Юридическое название"
+                    value={editData.company_info?.legal_name}
+                    onChange={(value) => updateCompanyInfo('legal_name', value)}
+                    placeholder="ООО Рога и Копыта"
+                  />
+                  <EditableField
+                    label="Регистрационный номер"
+                    value={editData.company_info?.registration_number}
+                    onChange={(value) => updateCompanyInfo('registration_number', value)}
+                    placeholder="1234567890"
+                  />
+                  <EditableField
+                    label="Налоговый номер"
+                    value={editData.company_info?.tax_number}
+                    onChange={(value) => updateCompanyInfo('tax_number', value)}
+                    placeholder="123456789"
+                  />
+                  <EditableField
+                    label="Год основания"
+                    value={editData.company_info?.founded_year}
+                    onChange={(value) => updateCompanyInfo('founded_year', parseInt(value) || '')}
+                    placeholder="2020"
+                    type="number"
+                  />
+                  <EditableField
+                    label="Адрес"
+                    value={editData.company_info?.address}
+                    onChange={(value) => updateCompanyInfo('address', value)}
+                    placeholder="г. Минск, ул. Примерная, д. 1"
+                    colSpan={2}
+                  />
+                  <EditableField
+                    label="Телефон"
+                    value={editData.company_info?.phone}
+                    onChange={(value) => updateCompanyInfo('phone', value)}
+                    placeholder="+375 29 123-45-67"
+                  />
+                  <EditableField
+                    label="Email"
+                    value={editData.company_info?.email}
+                    onChange={(value) => updateCompanyInfo('email', value)}
+                    placeholder="info@company.com"
+                    type="email"
+                  />
+                  <EditableField
+                    label="Количество сотрудников"
+                    value={editData.company_info?.employees_count}
+                    onChange={(value) => updateCompanyInfo('employees_count', value)}
+                    placeholder="50-100"
+                  />
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 gap-6">
+                  <InfoField label="Юридическое название">
+                    {editData.company_info?.legal_name}
+                  </InfoField>
+                  <InfoField label="Регистрационный номер">
+                    {editData.company_info?.registration_number}
+                  </InfoField>
+                  <InfoField label="Налоговый номер">
+                    {editData.company_info?.tax_number}
+                  </InfoField>
+                  <InfoField label="Год основания">
+                    {editData.company_info?.founded_year && (
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-gray-400" />
+                        {editData.company_info?.founded_year}
+                      </div>
+                    )}
+                  </InfoField>
+                  <div className="md:col-span-2">
+                    <InfoField label="Адрес">
+                      {editData.company_info?.address && (
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-gray-400" />
+                          {editData.company_info?.address}
+                        </div>
+                      )}
+                    </InfoField>
+                  </div>
+                  <InfoField label="Телефон">
+                    {editData.company_info?.phone && (
+                      <div className="flex items-center gap-2">
+                        <Phone className="w-4 h-4 text-gray-400" />
+                        {editData.company_info?.phone}
+                      </div>
+                    )}
+                  </InfoField>
+                  <InfoField label="Email">
+                    {editData.company_info?.email && (
+                      <div className="flex items-center gap-2">
+                        <Mail className="w-4 h-4 text-gray-400" />
+                        {editData.company_info?.email}
+                      </div>
+                    )}
+                  </InfoField>
+                  <InfoField label="Количество сотрудников">
+                    {editData.company_info?.employees_count && (
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-gray-400" />
+                        {editData.company_info?.employees_count}
+                      </div>
+                    )}
+                  </InfoField>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="social" className="space-y-6 mt-0">
+            <div className="bg-white/40 p-6 rounded-2xl clay-inner">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">Социальные сети</h3>
+              
+              {isEditing ? (
+                <div className="space-y-4">
+                  <SocialMediaInput
+                    platform="facebook"
+                    icon={Facebook}
+                    value={editData.social_media?.facebook}
+                    onChange={(value) => updateSocialMedia('facebook', value)}
+                    placeholder="https://facebook.com/company"
+                  />
+                  <SocialMediaInput
+                    platform="instagram"
+                    icon={Instagram}
+                    value={editData.social_media?.instagram}
+                    onChange={(value) => updateSocialMedia('instagram', value)}
+                    placeholder="https://instagram.com/company"
+                  />
+                  <SocialMediaInput
+                    platform="linkedin"
+                    icon={Linkedin}
+                    value={editData.social_media?.linkedin}
+                    onChange={(value) => updateSocialMedia('linkedin', value)}
+                    placeholder="https://linkedin.com/company/company"
+                  />
+                  <SocialMediaInput
+                    platform="twitter"
+                    icon={Twitter}
+                    value={editData.social_media?.twitter}
+                    onChange={(value) => updateSocialMedia('twitter', value)}
+                    placeholder="https://twitter.com/company"
+                  />
+                  <SocialMediaInput
+                    platform="youtube"
+                    icon={Youtube}
+                    value={editData.social_media?.youtube}
+                    onChange={(value) => updateSocialMedia('youtube', value)}
+                    placeholder="https://youtube.com/company"
+                  />
+                  <SocialMediaInput
+                    platform="telegram"
+                    icon={MessageCircle}
+                    value={editData.social_media?.telegram}
+                    onChange={(value) => updateSocialMedia('telegram', value)}
+                    placeholder="https://t.me/company"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {Object.entries({
+                    facebook: { icon: Facebook, label: 'Facebook' },
+                    instagram: { icon: Instagram, label: 'Instagram' },
+                    linkedin: { icon: Linkedin, label: 'LinkedIn' },
+                    twitter: { icon: Twitter, label: 'Twitter' },
+                    youtube: { icon: Youtube, label: 'YouTube' },
+                    telegram: { icon: MessageCircle, label: 'Telegram' }
+                  }).map(([platform, { icon: Icon, label }]) => {
+                    const url = editData.social_media?.[platform];
+                    return url ? (
+                      <div key={platform} className="flex items-center justify-between bg-white/60 p-3 rounded-xl">
+                        <div className="flex items-center gap-3">
+                          <Icon className="w-5 h-5 text-gray-500" />
+                          <span className="text-sm font-medium">{label}</span>
+                        </div>
+                        <a 
+                          href={url} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                        >
+                          Открыть
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    ) : null;
+                  })}
+                  {Object.values(editData.social_media || {}).every(val => !val) && 
+                    <p className="text-sm text-gray-500">Не указано</p>}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="analysis" className="space-y-6 mt-0">
+            <div className="bg-white/40 p-6 rounded-2xl clay-inner">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                <SearchCheck className="w-5 h-5" />
+                Анализ поисковой выдачи
+              </h3>
+              
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {isEditing ? (
+                  <>
+                    <EditableField label="CMS" value={editData.serp_analysis.cms} onChange={(val) => updateSerpAnalysis('cms', val)} />
+                    <EditableField label="Возраст (Whois)" value={editData.serp_analysis.age_whois} onChange={(val) => updateSerpAnalysis('age_whois', val)} />
+                    <EditableField label="Возраст (Archive)" value={editData.serp_analysis.age_web_archive} onChange={(val) => updateSerpAnalysis('age_web_archive', val)} />
+                    <EditableField label="Регион (Я.Бизнес)" value={editData.serp_analysis.region_yandex_business} onChange={(val) => updateSerpAnalysis('region_yandex_business', val)} />
+                    <EditableField label="Структура" value={editData.serp_analysis.structure} onChange={(val) => updateSerpAnalysis('structure', val)} />
+                    <div className="flex flex-col gap-1 space-y-2">
+                        <Label className="text-sm text-gray-700">Тегирование</Label>
+                        <Switch checked={editData.serp_analysis.tagging} onCheckedChange={(checked) => updateSerpAnalysis('tagging', checked)} />
+                    </div>
+                    <EditableField label="Видимость Я" value={editData.serp_analysis.visibility_ya} onChange={(val) => updateSerpAnalysis('visibility_ya', parseInt(val) || '')} type="number" />
+                    <EditableField label="Видимость G" value={editData.serp_analysis.visibility_go} onChange={(val) => updateSerpAnalysis('visibility_go', parseInt(val) || '')} type="number" />
+                    <EditableField label="Доноры" value={editData.serp_analysis.donors} onChange={(val) => updateSerpAnalysis('donors', parseInt(val) || '')} type="number" />
+                    <EditableField label="Ссылки" value={editData.serp_analysis.links} onChange={(val) => updateSerpAnalysis('links', parseInt(val) || '')} type="number" />
+                    <EditableField label="TR" value={editData.serp_analysis.tr} onChange={(val) => updateSerpAnalysis('tr', parseInt(val) || '')} type="number" />
+                    <EditableField label="DR" value={editData.serp_analysis.dr} onChange={(val) => updateSerpAnalysis('dr', parseInt(val) || '')} type="number" />
+                    <EditableField label="Размер листинга" value={editData.serp_analysis.listing_size} onChange={(val) => updateSerpAnalysis('listing_size', val)} type="number" />
+                    <EditableField label="Кнопка на листинге" value={editData.serp_analysis.button_on_listing} onChange={(val) => updateSerpAnalysis('button_on_listing', val)} colSpan={2} />
+                    <EditableField label="Кнопка в карточке" value={editData.serp_analysis.button_in_card} onChange={(val) => updateSerpAnalysis('button_in_card', val)} colSpan={2} />
+                    <EditableField label="Характеристики на листинге" value={editData.serp_analysis.product_specs_on_listing} onChange={(val) => updateSerpAnalysis('product_specs_on_listing', val)} colSpan={3} />
+                  </>
+                ) : (
+                  <>
+                    <InfoField label="CMS">{editData.serp_analysis?.cms}</InfoField>
+                    <InfoField label="Возраст по whois">{editData.serp_analysis?.age_whois}</InfoField>
+                    <InfoField label="Возраст по веб-архиву">{editData.serp_analysis?.age_web_archive}</InfoField>
+                    <InfoField label="Регион">{editData.serp_analysis?.region_yandex_business}</InfoField>
+                    <InfoField label="Структура">{editData.serp_analysis?.structure}</InfoField>
+                    <InfoField label="Тегирование">
+                      {editData.serp_analysis?.tagging ? 'Есть' : 'Нет'}
+                    </InfoField>
+
+                    {/* SEO Metrics */}
+                    <InfoField label="Видимость Яндекс">{editData.serp_analysis?.visibility_ya}</InfoField>
+                    <InfoField label="Видимость Google">{editData.serp_analysis?.visibility_go}</InfoField>
+                    <InfoField label="Доноры">{editData.serp_analysis?.donors}</InfoField>
+                    <InfoField label="Ссылки">{editData.serp_analysis?.links}</InfoField>
+                    <InfoField label="Trust Rank">{editData.serp_analysis?.tr}</InfoField>
+                    <InfoField label="Domain Rating">{editData.serp_analysis?.dr}</InfoField>
+
+                    {/* E-commerce */}
+                    <InfoField label="Кнопка на листинге">{editData.serp_analysis?.button_on_listing}</InfoField>
+                    <InfoField label="Размер листинга">{editData.serp_analysis?.listing_size}</InfoField>
+                    <div className="md:col-span-2 lg:col-span-3">
+                      <InfoField label="Характеристики товаров">{editData.serp_analysis?.product_specs_on_listing}</InfoField>
+                    </div>
+                    <div className="md:col-span-2 lg:col-span-3">
+                      <InfoField label="Кнопки в карточке">{editData.serp_analysis?.button_in_card}</InfoField>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="notes" className="space-y-4 mt-0">
+            <div className="bg-white/40 p-6 rounded-2xl clay-inner">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">Заметки</h3>
+              
+              {isEditing ? (
+                <Textarea
+                  value={editData.notes || ''}
+                  onChange={(e) => setEditData(prev => ({ ...prev, notes: e.target.value }))}
+                  placeholder="Добавьте свои заметки о конкуренте..."
+                  rows={8}
+                  className="w-full bg-white/60 clay-inner border-0 rounded-xl resize-none"
+                />
+              ) : (
+                <div className="bg-white/60 p-4 rounded-xl clay-inner min-h-32">
+                  <p className="text-gray-700 whitespace-pre-wrap">
+                    {editData.notes || 'Заметки отсутствуют'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+        </div>
+      </Tabs>
+
+      <div className="flex justify-end gap-3 pt-6 border-t border-gray-200/50">
+        <Button 
+          type="button"
+          variant="outline" 
+          onClick={onClose}
+          className="bg-white/60 clay-inner border-0 rounded-2xl"
+        >
+          <X className="w-4 h-4 mr-2" />
+          Закрыть
+        </Button>
+      </div>
+    </DialogContent>
+  );
+}

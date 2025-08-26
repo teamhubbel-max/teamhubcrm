@@ -1,0 +1,74 @@
+{
+  "name": "Document",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Название документа"
+    },
+    "content": {
+      "type": "string",
+      "description": "Содержимое документа (для текстовых документов)"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "text",
+        "file",
+        "link"
+      ],
+      "description": "Тип документа"
+    },
+    "file_url": {
+      "type": "string",
+      "description": "URL файла (для загруженных документов)"
+    },
+    "file_name": {
+      "type": "string",
+      "description": "Имя файла"
+    },
+    "file_size": {
+      "type": "number",
+      "description": "Размер файла в байтах"
+    },
+    "project_id": {
+      "type": "string",
+      "description": "ID проекта (если документ привязан к проекту)"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "ID задачи (если документ привязан к задаче)"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "requirements",
+        "design",
+        "technical",
+        "testing",
+        "meeting_notes",
+        "other"
+      ],
+      "default": "other",
+      "description": "Категория документа"
+    },
+    "version": {
+      "type": "string",
+      "description": "Версия документа"
+    },
+    "access_level": {
+      "type": "string",
+      "enum": [
+        "public",
+        "team",
+        "private"
+      ],
+      "default": "team",
+      "description": "Уровень доступа к документу"
+    }
+  },
+  "required": [
+    "title",
+    "type"
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "name": "ActivityLog",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "ID пользователя, совершившего действие"
+    },
+    "user_name": {
+      "type": "string",
+      "description": "Имя пользователя"
+    },
+    "action_type": {
+      "type": "string",
+      "enum": [
+        "task_created",
+        "task_updated",
+        "task_completed",
+        "task_assigned",
+        "task_reopened",
+        "task_review",
+        "task_started",
+        "task_renamed",
+        "document_created",
+        "comment_added",
+        "project_created",
+        "conference_started",
+        "survey_created"
+      ],
+      "description": "Тип действия"
+    },
+    "action_description": {
+      "type": "string",
+      "description": "Описание действия (человеко-читаемое)"
+    },
+    "target_id": {
+      "type": "string",
+      "description": "ID целевой сущности (задачи, проекта и т.д.)"
+    },
+    "target_name": {
+      "type": "string",
+      "description": "Название/имя целевой сущности"
+    },
+    "target_type": {
+      "type": "string",
+      "enum": [
+        "Project",
+        "Task",
+        "Document",
+        "Comment",
+        "Survey"
+      ],
+      "description": "Тип целевой сущности"
+    },
+    "project_id": {
+      "type": "string",
+      "description": "ID проекта, к которому относится активность"
+    }
+  },
+  "required": [
+    "user_id",
+    "user_name",
+    "action_type",
+    "action_description"
+  ]
+}

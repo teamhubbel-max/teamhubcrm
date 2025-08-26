@@ -1,0 +1,25 @@
+{
+  "name": "SurveyResponse",
+  "type": "object",
+  "properties": {
+    "survey_id": {
+      "type": "string"
+    },
+    "question_id": {
+      "type": "string"
+    },
+    "participant_id": {
+      "type": "string"
+    },
+    "answer": {
+      "type": "string",
+      "description": "Ответ пользователя в виде JSON-строки (может быть строкой или массивом строк)"
+    }
+  },
+  "required": [
+    "survey_id",
+    "question_id",
+    "participant_id",
+    "answer"
+  ]
+}

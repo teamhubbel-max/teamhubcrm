@@ -1,0 +1,32 @@
+{
+  "name": "Survey",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Название опроса или брифа"
+    },
+    "description": {
+      "type": "string",
+      "description": "Описание или вступительный текст"
+    },
+    "project_id": {
+      "type": "string",
+      "description": "ID проекта, к которому относится опрос"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "active",
+        "closed"
+      ],
+      "default": "draft",
+      "description": "Статус опроса"
+    }
+  },
+  "required": [
+    "title",
+    "project_id"
+  ]
+}

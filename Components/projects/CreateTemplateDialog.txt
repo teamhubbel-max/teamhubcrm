@@ -1,0 +1,137 @@
+import React, { useState } from 'react';
+import { DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ProjectTemplate } from "@/entities/all";
+
+const categoryOptions = [
+  { value: 'development', label: 'Разработка' },
+  { value: 'marketing', label: 'Маркетинг' },
+  { value: 'design', label: 'Дизайн' },
+  { value: 'research', label: 'Исследования' },
+  { value: 'other', label: 'Прочее' }
+];
+
+export default function CreateTemplateDialog({ onSubmit }) {
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    category: 'other',
+    is_public: false,
+    template_data: {
+      defaultTasks: [
+        { title: 'Планирование проекта', status: 'todo' },
+        { title: 'Создание технического задания', status: 'todo' },
+        { title: 'Тестирование решения', status: 'todo' }
+      ],
+      phases: ['Планирование', 'Разработка', 'Тестирование', 'Запуск']
+    }
+  });
+  
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    
+    try {
+      await ProjectTemplate.create(formData);
+      onSubmit();
+    } catch (error) {
+      console.error("Ошибка создания шаблона:", error);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <DialogContent className="sm:max-w-lg bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+      <DialogHeader>
+        <DialogTitle className="text-xl font-bold text-gray-800">Создать шаблон проекта</DialogTitle>
+      </DialogHeader>
+      
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="space-y-2">
+          <Label htmlFor="name" className="text-gray-700 font-medium">Название шаблона *</Label>
+          <Input
+            id="name"
+            value={formData.name}
+            onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+            placeholder="Например: Веб-разработка"
+            required
+            className="bg-white/60 clay-inner border-0 rounded-2xl"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="description" className="text-gray-700 font-medium">Описание</Label>
+          <Textarea
+            id="description"
+            value={formData.description}
+            onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+            placeholder="Описание шаблона и для каких проектов он подходит..."
+            rows={3}
+            className="bg-white/60 clay-inner border-0 rounded-2xl resize-none"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-gray-700 font-medium">Категория</Label>
+          <Select 
+            value={formData.category} 
+            onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}
+          >
+            <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {categoryOptions.map(option => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center space-x-2">
+          <Checkbox 
+            id="public"
+            checked={formData.is_public}
+            onCheckedChange={(checked) => setFormData(prev => ({ ...prev, is_public: checked }))}
+          />
+          <Label htmlFor="public" className="text-sm text-gray-700">
+            Сделать шаблон доступным для всех пользователей
+          </Label>
+        </div>
+
+        <div className="flex justify-end gap-3 pt-4">
+          <Button 
+            type="button"
+            variant="outline" 
+            className="bg-white/60 clay-inner border-0 rounded-2xl"
+            onClick={onSubmit}
+          >
+            Отмена
+          </Button>
+          <Button 
+            type="submit" 
+            disabled={loading || !formData.name}
+            className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button"
+          >
+            {loading ? 'Создание...' : 'Создать шаблон'}
+          </Button>
+        </div>
+      </form>
+    </DialogContent>
+  );
+}

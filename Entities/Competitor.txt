@@ -1,0 +1,196 @@
+{
+  "name": "Competitor",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Название конкурента"
+    },
+    "website": {
+      "type": "string",
+      "description": "Веб-сайт конкурента"
+    },
+    "description": {
+      "type": "string",
+      "description": "Описание конкурента"
+    },
+    "industry": {
+      "type": "string",
+      "description": "Отрасль"
+    },
+    "rating": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 5,
+      "description": "Рейтинг конкурента"
+    },
+    "strengths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Сильные стороны"
+    },
+    "weaknesses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Слабые стороны"
+    },
+    "last_analysis_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Дата последнего анализа"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Пользовательские заметки о конкуренте"
+    },
+    "company_info": {
+      "type": "object",
+      "description": "Реквизиты компании",
+      "properties": {
+        "legal_name": {
+          "type": "string",
+          "description": "Юридическое название"
+        },
+        "registration_number": {
+          "type": "string",
+          "description": "Регистрационный номер"
+        },
+        "tax_number": {
+          "type": "string",
+          "description": "Налоговый номер"
+        },
+        "address": {
+          "type": "string",
+          "description": "Юридический адрес"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Телефон"
+        },
+        "email": {
+          "type": "string",
+          "description": "Email"
+        },
+        "founded_year": {
+          "type": "number",
+          "description": "Год основания"
+        },
+        "employees_count": {
+          "type": "string",
+          "description": "Количество сотрудников"
+        }
+      }
+    },
+    "social_media": {
+      "type": "object",
+      "description": "Социальные сети",
+      "properties": {
+        "facebook": {
+          "type": "string",
+          "description": "Ссылка на Facebook"
+        },
+        "instagram": {
+          "type": "string",
+          "description": "Ссылка на Instagram"
+        },
+        "twitter": {
+          "type": "string",
+          "description": "Ссылка на Twitter"
+        },
+        "linkedin": {
+          "type": "string",
+          "description": "Ссылка на LinkedIn"
+        },
+        "youtube": {
+          "type": "string",
+          "description": "Ссылка на YouTube"
+        },
+        "telegram": {
+          "type": "string",
+          "description": "Ссылка на Telegram"
+        },
+        "vk": {
+          "type": "string",
+          "description": "Ссылка на ВКонтакте"
+        }
+      }
+    },
+    "serp_analysis": {
+      "type": "object",
+      "description": "Анализ поисковой выдачи",
+      "properties": {
+        "cms": {
+          "type": "string",
+          "description": "CMS"
+        },
+        "age_whois": {
+          "type": "string",
+          "description": "Возраст по whois"
+        },
+        "age_web_archive": {
+          "type": "string",
+          "description": "Возраст по Веб архиву"
+        },
+        "region_yandex_business": {
+          "type": "string",
+          "description": "Регион Яндекс.Бизнес"
+        },
+        "structure": {
+          "type": "string",
+          "description": "Структура сайта"
+        },
+        "tagging": {
+          "type": "boolean",
+          "description": "Наличие тегирования"
+        },
+        "visibility_ya": {
+          "type": "number",
+          "description": "Видимость в Яндекс"
+        },
+        "visibility_go": {
+          "type": "number",
+          "description": "Видимость в Google"
+        },
+        "donors": {
+          "type": "number",
+          "description": "Количество доноров"
+        },
+        "links": {
+          "type": "number",
+          "description": "Количество ссылок"
+        },
+        "tr": {
+          "type": "number",
+          "description": "Trust Rank"
+        },
+        "dr": {
+          "type": "number",
+          "description": "Domain Rating"
+        },
+        "button_on_listing": {
+          "type": "string",
+          "description": "Кнопка на листинге"
+        },
+        "listing_size": {
+          "type": "number",
+          "description": "Размер листинга"
+        },
+        "product_specs_on_listing": {
+          "type": "string",
+          "description": "Характеристики товаров на листинге"
+        },
+        "button_in_card": {
+          "type": "string",
+          "description": "Кнопка в карточке товара"
+        }
+      }
+    }
+  },
+  "required": [
+    "name"
+  ]
+}

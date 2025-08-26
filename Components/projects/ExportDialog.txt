@@ -1,0 +1,51 @@
+import React from 'react';
+import { DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+
+export default function ExportDialog({ onClose }) {
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Экспорт проекта</DialogTitle>
+        <DialogDescription>
+          Выберите формат и данные для экспорта.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="py-4 space-y-4">
+        <div>
+            <Label>Формат</Label>
+            <Select defaultValue="pdf">
+                <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="pdf">PDF</SelectItem>
+                    <SelectItem value="excel">Excel</SelectItem>
+                    <SelectItem value="json">JSON</SelectItem>
+                </SelectContent>
+            </Select>
+        </div>
+         <div>
+            <Label>Данные</Label>
+            <Select defaultValue="all">
+                <SelectTrigger className="bg-white/60 clay-inner border-0 rounded-2xl">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">Весь проект</SelectItem>
+                    <SelectItem value="tasks">Задачи</SelectItem>
+                    <SelectItem value="documents">Документы</SelectItem>
+                    <SelectItem value="analytics">Аналитика</SelectItem>
+                </SelectContent>
+            </Select>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 pt-4 border-t">
+        <Button variant="outline" onClick={onClose}>Отмена</Button>
+        <Button>Экспортировать</Button>
+      </div>
+    </DialogContent>
+  );
+}

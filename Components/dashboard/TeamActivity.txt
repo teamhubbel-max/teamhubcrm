@@ -1,0 +1,116 @@
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ActivityLog } from "@/entities/all";
+import { Clock, CheckCircle, FileText, MessageCircle, Target, User } from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+
+const typeConfig = {
+  task_completed: { icon: CheckCircle, color: 'text-green-500', bg: 'bg-green-100' },
+  task_created: { icon: Target, color: 'text-blue-500', bg: 'bg-blue-100' },
+  document_created: { icon: FileText, color: 'text-blue-500', bg: 'bg-blue-100' },
+  comment_added: { icon: MessageCircle, color: 'text-purple-500', bg: 'bg-purple-100' },
+  task_started: { icon: Clock, color: 'text-orange-500', bg: 'bg-orange-100' },
+  task_assigned: { icon: User, color: 'text-indigo-500', bg: 'bg-indigo-100' },
+  project_created: { icon: Target, color: 'text-green-500', bg: 'bg-green-100' }
+};
+
+export default function TeamActivity() {
+  const [activities, setActivities] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadActivities();
+  }, []);
+
+  const loadActivities = async () => {
+    try {
+      const activityData = await ActivityLog.list("-created_date", 5);
+      setActivities(activityData || []);
+    } catch (error) {
+      console.error("Ошибка загрузки активности:", error);
+      setActivities([]);
+    }
+    setLoading(false);
+  };
+
+  if (loading) {
+    return (
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+        <CardHeader>
+          <CardTitle className="text-gray-800">Активность команды</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {[1, 2, 3, 4].map(i => (
+              <div key={i} className="animate-pulse">
+                <div className="h-16 bg-gray-200 rounded-2xl clay-inner"></div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+      <CardHeader>
+        <CardTitle className="text-gray-800">Активность команды</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-4">
+          {activities.length > 0 ? (
+            activities.map((activity) => {
+              const config = typeConfig[activity.action_type] || typeConfig.task_created;
+              const Icon = config.icon;
+              
+              return (
+                <div key={activity.id} className="flex items-start gap-3">
+                  <div className="w-8 h-8 bg-gradient-to-r from-purple-400 to-blue-400 rounded-full clay-shadow flex items-center justify-center flex-shrink-0">
+                    <span className="text-white font-medium text-xs">
+                      {activity.user_name.split(' ').map(n => n[0]).join('').substring(0, 2) || 'U'}
+                    </span>
+                  </div>
+                  
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <p className="text-sm text-gray-800">
+                        <span className="font-medium">{activity.user_name}</span>
+                        {' '}{activity.action_description}
+                      </p>
+                      <div className={`p-1 rounded-full ${config.bg}`}>
+                        <Icon className={`w-3 h-3 ${config.color}`} />
+                      </div>
+                    </div>
+                    
+                    <p className="text-sm text-gray-600 font-medium mb-1 truncate">
+                      {activity.target_name}
+                    </p>
+                    
+                    <p className="text-xs text-gray-500">
+                      {format(new Date(activity.created_date), 'dd MMM yyyy HH:mm', { locale: ru })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              <Clock className="w-12 h-12 mx-auto mb-3 opacity-50" />
+              <p>Пока нет активности</p>
+            </div>
+          )}
+        </div>
+        
+        {activities.length > 0 && (
+          <div className="mt-6 text-center">
+            <button className="text-sm text-purple-600 hover:text-purple-700 font-medium">
+              Показать всю активность
+            </button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

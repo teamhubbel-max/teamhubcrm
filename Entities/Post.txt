@@ -1,0 +1,84 @@
+{
+  "name": "Post",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Заголовок поста"
+    },
+    "content": {
+      "type": "string",
+      "description": "Содержимое поста"
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "telegram",
+        "vk",
+        "instagram",
+        "facebook",
+        "linkedin",
+        "twitter"
+      ],
+      "description": "Платформа для публикации"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "scheduled",
+        "published",
+        "archived"
+      ],
+      "default": "draft",
+      "description": "Статус поста"
+    },
+    "scheduled_date": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Запланированная дата публикации"
+    },
+    "published_date": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Фактическая дата публикации"
+    },
+    "image_urls": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "URL изображений для поста"
+    },
+    "hashtags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Хештеги"
+    },
+    "engagement": {
+      "type": "object",
+      "properties": {
+        "likes": {
+          "type": "number"
+        },
+        "shares": {
+          "type": "number"
+        },
+        "comments": {
+          "type": "number"
+        },
+        "views": {
+          "type": "number"
+        }
+      },
+      "description": "Метрики вовлеченности"
+    }
+  },
+  "required": [
+    "title",
+    "content",
+    "platform"
+  ]
+}

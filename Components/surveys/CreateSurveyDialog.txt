@@ -1,0 +1,290 @@
+import React, { useState } from 'react';
+import { InvokeLLM } from "@/integrations/Core"; // Added AI integration
+import { DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { PlusCircle, Trash2, Send, Sparkles, Loader2 } from "lucide-react"; // Added Sparkles and Loader2
+
+const questionTypes = [
+    { value: 'text', label: 'Короткий ответ' },
+    { value: 'textarea', label: 'Развернутый ответ' },
+    { value: 'single_choice', label: 'Один из списка' },
+    { value: 'multiple_choice', label: 'Несколько из списка' }
+];
+
+export default function CreateSurveyDialog({ projectMembers, onSubmit, onClose }) {
+    const [title, setTitle] = useState('');
+    const [description, setDescription] = useState('');
+    const [questions, setQuestions] = useState([{ id: 1, text: '', type: 'text', options: [''] }]);
+    const [selectedMembers, setSelectedMembers] = useState([]);
+    const [loading, setLoading] = useState(false);
+    
+    // AI Generation state
+    const [aiPrompt, setAiPrompt] = useState('');
+    const [aiGenerating, setAiGenerating] = useState(false);
+
+    const generateSurveyWithAI = async () => {
+        if (!aiPrompt.trim()) return;
+        
+        setAiGenerating(true);
+        try {
+            const response = await InvokeLLM({
+                prompt: `Создай детальный опрос/бриф на основе следующего запроса: "${aiPrompt}". 
+                
+                Опрос должен быть профессиональным и помочь собрать всю необходимую информацию.
+                Включи разные типы вопросов: короткие ответы, развернутые ответы, выбор из вариантов.
+                
+                Ответ должен содержать:
+                - Название опроса
+                - Краткое описание/введение
+                - Список вопросов с указанием типа каждого вопроса
+                - Для вопросов с вариантами ответов - список этих вариантов`,
+                response_json_schema: {
+                    type: "object",
+                    properties: {
+                        title: { type: "string" },
+                        description: { type: "string" },
+                        questions: {
+                            type: "array",
+                            items: {
+                                type: "object",
+                                properties: {
+                                    text: { type: "string" },
+                                    type: { 
+                                        type: "string", 
+                                        enum: ["text", "textarea", "single_choice", "multiple_choice"] 
+                                    },
+                                    options: { 
+                                        type: "array", 
+                                        items: { type: "string" } 
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            if (response.title && response.questions) {
+                setTitle(response.title);
+                setDescription(response.description || '');
+                setQuestions(response.questions.map((q, index) => ({
+                    id: Date.now() + index,
+                    text: q.text,
+                    type: q.type,
+                    options: q.options && q.options.length > 0 ? q.options : ['']
+                })));
+                setAiPrompt(''); // Clear the prompt after successful generation
+            }
+        } catch (error) {
+            console.error("Ошибка генерации опроса:", error);
+        }
+        setAiGenerating(false);
+    };
+
+    const addQuestion = () => {
+        setQuestions([...questions, { id: Date.now(), text: '', type: 'text', options: [''] }]);
+    };
+
+    const removeQuestion = (id) => {
+        setQuestions(questions.filter(q => q.id !== id));
+    };
+
+    const handleQuestionChange = (id, field, value) => {
+        setQuestions(questions.map(q => q.id === id ? { ...q, [field]: value } : q));
+    };
+
+    const handleOptionChange = (qId, optIndex, value) => {
+        setQuestions(questions.map(q => {
+            if (q.id === qId) {
+                const newOptions = [...q.options];
+                newOptions[optIndex] = value;
+                return { ...q, options: newOptions };
+            }
+            return q;
+        }));
+    };
+
+    const addOption = (qId) => {
+        setQuestions(questions.map(q => q.id === qId ? { ...q, options: [...q.options, ''] } : q));
+    };
+
+    const removeOption = (qId, optIndex) => {
+        setQuestions(questions.map(q => {
+            if (q.id === qId) {
+                return { ...q, options: q.options.filter((_, i) => i !== optIndex) };
+            }
+            return q;
+        }));
+    };
+    
+    const handleMemberSelect = (memberId) => {
+        setSelectedMembers(prev => 
+            prev.includes(memberId) 
+                ? prev.filter(id => id !== memberId) 
+                : [...prev, memberId]
+        );
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        const surveyData = {
+            title,
+            description,
+            questions: questions.map(q => ({
+                ...q,
+                options: q.options.filter(opt => opt.trim() !== '') // Clean up empty options
+            })),
+            participants: selectedMembers
+        };
+        await onSubmit(surveyData);
+        setLoading(false);
+        onClose();
+    };
+
+    return (
+        <DialogContent className="sm:max-w-3xl bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow max-h-[90vh] flex flex-col">
+            <DialogHeader>
+                <DialogTitle className="text-xl font-bold text-gray-800">Создать новый опрос/бриф</DialogTitle>
+                <DialogDescription>Сконструируйте опрос вручную или сгенерируйте с помощью ИИ</DialogDescription>
+            </DialogHeader>
+
+            <form onSubmit={handleSubmit} className="flex-grow overflow-y-auto pr-4 space-y-6">
+                {/* AI Generation Section */}
+                <div className="p-4 bg-gradient-to-r from-purple-50 to-blue-50 rounded-xl space-y-3">
+                    <Label className="text-gray-700 font-medium flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-purple-600" />
+                        Генерация с помощью ИИ
+                    </Label>
+                    <div className="flex gap-3">
+                        <Textarea
+                            placeholder="Опишите, какую информацию вы хотите собрать. Например: 'Нужен бриф для разработки логотипа компании' или 'Опрос удовлетворенности клиентов после проекта'"
+                            value={aiPrompt}
+                            onChange={(e) => setAiPrompt(e.target.value)}
+                            className="bg-white/60 clay-inner border-0 rounded-2xl resize-none"
+                            rows={2}
+                        />
+                        <Button
+                            type="button"
+                            onClick={generateSurveyWithAI}
+                            disabled={!aiPrompt.trim() || aiGenerating}
+                            className="bg-gradient-to-r from-purple-500 to-blue-500 text-white rounded-2xl clay-button whitespace-nowrap"
+                        >
+                            {aiGenerating ? (
+                                <>
+                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                    Генерация...
+                                </>
+                            ) : (
+                                <>
+                                    <Sparkles className="w-4 h-4 mr-2" />
+                                    Сгенерировать
+                                </>
+                            )}
+                        </Button>
+                    </div>
+                </div>
+
+                <div className="space-y-2">
+                    <Label htmlFor="survey-title" className="text-gray-700 font-medium">Название опроса</Label>
+                    <Input id="survey-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Например, 'Бриф на разработку логотипа'" required className="bg-white/60 clay-inner border-0 rounded-2xl" />
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="survey-desc" className="text-gray-700 font-medium">Описание</Label>
+                    <Textarea id="survey-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Краткое введение для участников" className="bg-white/60 clay-inner border-0 rounded-2xl" />
+                </div>
+
+                <div className="space-y-4">
+                    <Label className="text-gray-700 font-medium">Вопросы</Label>
+                    {questions.map((q, index) => (
+                        <div key={q.id} className="p-4 bg-gray-50/70 rounded-xl space-y-3">
+                            <div className="flex items-center gap-2">
+                               <Input 
+                                 placeholder={`Вопрос ${index + 1}`} 
+                                 value={q.text}
+                                 onChange={(e) => handleQuestionChange(q.id, 'text', e.target.value)}
+                                 className="flex-grow bg-white/60 clay-inner border-0 rounded-xl"
+                               />
+                               <Select value={q.type} onValueChange={(val) => handleQuestionChange(q.id, 'type', val)}>
+                                   <SelectTrigger className="w-[180px] bg-white/60 clay-inner border-0 rounded-xl">
+                                       <SelectValue />
+                                   </SelectTrigger>
+                                   <SelectContent>
+                                       {questionTypes.map(type => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}
+                                   </SelectContent>
+                               </Select>
+                               <Button type="button" variant="ghost" size="icon" onClick={() => removeQuestion(q.id)}>
+                                   <Trash2 className="w-4 h-4 text-red-500" />
+                               </Button>
+                            </div>
+                            {(q.type === 'single_choice' || q.type === 'multiple_choice') && (
+                                <div className="pl-4 space-y-2">
+                                    {q.options.map((opt, optIndex) => (
+                                        <div key={optIndex} className="flex items-center gap-2">
+                                            <Input
+                                                placeholder={`Вариант ${optIndex + 1}`}
+                                                value={opt}
+                                                onChange={(e) => handleOptionChange(q.id, optIndex, e.target.value)}
+                                                className="bg-white/60 clay-inner border-0 rounded-lg"
+                                            />
+                                            <Button type="button" variant="ghost" size="icon" onClick={() => removeOption(q.id, optIndex)}>
+                                                <Trash2 className="w-4 h-4 text-red-400" />
+                                            </Button>
+                                        </div>
+                                    ))}
+                                    <Button type="button" variant="link" size="sm" onClick={() => addOption(q.id)}>
+                                        <PlusCircle className="w-4 h-4 mr-2" /> Добавить вариант
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                    <Button type="button" variant="outline" onClick={addQuestion} className="w-full rounded-2xl">
+                        <PlusCircle className="w-4 h-4 mr-2" /> Добавить вопрос
+                    </Button>
+                </div>
+
+                <div className="space-y-2">
+                    <Label className="text-gray-700 font-medium">Участники</Label>
+                    <div className="p-4 bg-gray-50/70 rounded-xl max-h-48 overflow-y-auto space-y-2">
+                        {projectMembers.map(member => (
+                            <div key={member.user_id} className="flex items-center space-x-2">
+                                <Checkbox
+                                    id={`member-${member.user_id}`}
+                                    checked={selectedMembers.includes(member.user_id)}
+                                    onCheckedChange={() => handleMemberSelect(member.user_id)}
+                                />
+                                <Label htmlFor={`member-${member.user_id}`} className="font-normal">{member.user_data.full_name}</Label>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </form>
+            
+            <div className="flex justify-end gap-3 pt-4 border-t mt-auto">
+                <Button type="button" variant="outline" onClick={onClose} className="rounded-2xl">Отмена</Button>
+                <Button
+                    type="submit"
+                    form="survey-form"
+                    onClick={handleSubmit}
+                    disabled={loading || !title || questions.some(q => !q.text) || selectedMembers.length === 0}
+                    className="bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-2xl"
+                >
+                    <Send className="w-4 h-4 mr-2" />
+                    {loading ? "Отправка..." : "Отправить опрос"}
+                </Button>
+            </div>
+        </DialogContent>
+    );
+}

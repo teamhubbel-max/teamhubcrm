@@ -1,0 +1,129 @@
+import React, { useState, useEffect } from 'react';
+import { Task, Subtask } from '@/entities/all';
+import { DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from '@/components/ui/textarea';
+import { Trash2, Plus, ListTodo, CheckSquare } from 'lucide-react';
+
+export default function TaskDetailDialog({ task, onClose }) {
+  const [currentTask, setCurrentTask] = useState(task);
+  const [subtasks, setSubtasks] = useState([]);
+  const [loadingSubtasks, setLoadingSubtasks] = useState(false);
+  
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+  const [newChecklistItem, setNewChecklistItem] = useState('');
+
+  useEffect(() => {
+    const fetchSubtasks = async () => {
+      if (!task?.id) return;
+      setLoadingSubtasks(true);
+      const fetchedSubtasks = await Subtask.filter({ task_id: task.id });
+      setSubtasks(fetchedSubtasks || []);
+      setLoadingSubtasks(false);
+    };
+    fetchSubtasks();
+  }, [task]);
+  
+  const handleAddSubtask = async (e) => {
+    e.preventDefault();
+    if (!newSubtaskTitle.trim()) return;
+    const newSubtask = await Subtask.create({ title: newSubtaskTitle, task_id: task.id });
+    setSubtasks(prev => [...prev, newSubtask]);
+    setNewSubtaskTitle('');
+  };
+  
+  const handleToggleSubtask = async (subtaskId, isCompleted) => {
+    await Subtask.update(subtaskId, { is_completed: isCompleted });
+    setSubtasks(prev => prev.map(st => st.id === subtaskId ? { ...st, is_completed: isCompleted } : st));
+  };
+  
+  const handleDeleteSubtask = async (subtaskId) => {
+    await Subtask.delete(subtaskId);
+    setSubtasks(prev => prev.filter(st => st.id !== subtaskId));
+  };
+  
+  const handleChecklistChange = async (index, isCompleted) => {
+    const updatedChecklist = [...(currentTask.checklist || [])];
+    updatedChecklist[index].is_completed = isCompleted;
+    const updatedTask = await Task.update(task.id, { checklist: updatedChecklist });
+    setCurrentTask(updatedTask);
+  };
+  
+  const handleAddChecklistItem = async (e) => {
+    e.preventDefault();
+    if (!newChecklistItem.trim()) return;
+    const updatedChecklist = [...(currentTask.checklist || []), { item: newChecklistItem, is_completed: false }];
+    const updatedTask = await Task.update(task.id, { checklist: updatedChecklist });
+    setCurrentTask(updatedTask);
+    setNewChecklistItem('');
+  };
+  
+  const handleDeleteChecklistItem = async (index) => {
+    const updatedChecklist = [...(currentTask.checklist || [])];
+    updatedChecklist.splice(index, 1);
+    const updatedTask = await Task.update(task.id, { checklist: updatedChecklist });
+    setCurrentTask(updatedTask);
+  };
+
+  return (
+    <DialogContent className="sm:max-w-2xl bg-white/95 backdrop-blur-xl border-white/20 rounded-2xl clay-shadow">
+      <DialogHeader>
+        <DialogTitle className="text-xl font-bold text-gray-800">{currentTask.title}</DialogTitle>
+        <DialogDescription>
+          <Textarea 
+            value={currentTask.description || ''}
+            onChange={(e) => setCurrentTask({...currentTask, description: e.target.value})}
+            onBlur={() => Task.update(task.id, { description: currentTask.description })}
+            className="mt-2 bg-white/60 clay-inner border-0 rounded-2xl resize-none"
+            rows={4}
+          />
+        </DialogDescription>
+      </DialogHeader>
+      
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4 max-h-[60vh] overflow-y-auto pr-2">
+        {/* Checklists */}
+        <div className="space-y-3">
+          <h3 className="font-semibold flex items-center gap-2"><CheckSquare className="w-5 h-5 text-purple-600"/>Чек-лист</h3>
+          <div className="space-y-2">
+            {(currentTask.checklist || []).map((item, index) => (
+              <div key={index} className="flex items-center gap-2 group">
+                <Checkbox id={`check-${index}`} checked={item.is_completed} onCheckedChange={(checked) => handleChecklistChange(index, checked)} />
+                <label htmlFor={`check-${index}`} className={`flex-1 text-sm ${item.is_completed ? 'line-through text-gray-500' : ''}`}>{item.item}</label>
+                <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => handleDeleteChecklistItem(index)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+              </div>
+            ))}
+          </div>
+          <form onSubmit={handleAddChecklistItem} className="flex gap-2">
+            <Input value={newChecklistItem} onChange={(e) => setNewChecklistItem(e.target.value)} placeholder="Добавить пункт..." className="bg-white/60 clay-inner border-0 rounded-xl" />
+            <Button type="submit" size="icon" className="rounded-xl clay-button"><Plus className="w-4 h-4" /></Button>
+          </form>
+        </div>
+
+        {/* Subtasks */}
+        <div className="space-y-3">
+          <h3 className="font-semibold flex items-center gap-2"><ListTodo className="w-5 h-5 text-purple-600"/>Подзадачи</h3>
+          {loadingSubtasks ? <p>Загрузка...</p> : (
+            <div className="space-y-2">
+              {subtasks.map((st) => (
+                <div key={st.id} className="flex items-center gap-2 group">
+                  <Checkbox id={`subtask-${st.id}`} checked={st.is_completed} onCheckedChange={(checked) => handleToggleSubtask(st.id, checked)} />
+                  <label htmlFor={`subtask-${st.id}`} className={`flex-1 text-sm ${st.is_completed ? 'line-through text-gray-500' : ''}`}>{st.title}</label>
+                  <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => handleDeleteSubtask(st.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                </div>
+              ))}
+            </div>
+          )}
+          <form onSubmit={handleAddSubtask} className="flex gap-2">
+            <Input value={newSubtaskTitle} onChange={(e) => setNewSubtaskTitle(e.target.value)} placeholder="Добавить подзадачу..." className="bg-white/60 clay-inner border-0 rounded-xl" />
+            <Button type="submit" size="icon" className="rounded-xl clay-button"><Plus className="w-4 h-4" /></Button>
+          </form>
+        </div>
+      </div>
+       <div className="flex justify-end pt-4">
+          <Button onClick={onClose} className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white rounded-2xl clay-button">Закрыть</Button>
+      </div>
+    </DialogContent>
+  );
+}

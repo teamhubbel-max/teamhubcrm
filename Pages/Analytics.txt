@@ -1,0 +1,287 @@
+
+import React, { useState, useEffect } from "react";
+import { Task, Project, User } from "@/entities/all";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  BarChart3,
+  TrendingUp,
+  Users,
+  Clock,
+  CheckCircle,
+  AlertTriangle,
+  Target,
+  Calendar
+} from "lucide-react";
+import {
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer
+} from 'recharts';
+import { format, subDays, startOfWeek, endOfWeek } from "date-fns";
+import { ru } from "date-fns/locale";
+
+import StatCard from "../components/analytics/StatCard";
+import ProjectProgress from "../components/analytics/ProjectProgress";
+import TaskDistribution from "../components/analytics/TaskDistribution";
+import TeamPerformance from "../components/analytics/TeamPerformance";
+import WebAnalyzer from "../components/analytics/WebAnalyzer";
+import GitHubAnalyzer from "../components/analytics/GitHubAnalyzer";
+
+export default function Analytics() {
+  const [projects, setProjects] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [timeFilter, setTimeFilter] = useState("week");
+  const [projectFilter, setProjectFilter] = useState("all");
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [projectsData, tasksData] = await Promise.all([
+        Project.list("-created_date"),
+        Task.list("-created_date")
+      ]);
+      setProjects(projectsData);
+      setTasks(tasksData);
+    } catch (error) {
+      console.error("Ошибка загрузки данных:", error);
+    }
+    setLoading(false);
+  };
+
+  const getProjectStats = () => {
+    const total = projects.length;
+    const active = projects.filter(p => p.status === 'active').length;
+    const completed = projects.filter(p => p.status === 'completed').length;
+    const avgProgress = projects.reduce((sum, p) => sum + (p.progress || 0), 0) / total || 0;
+
+    return { total, active, completed, avgProgress: Math.round(avgProgress) };
+  };
+
+  const getTaskStats = () => {
+    const total = tasks.length;
+    const completed = tasks.filter(t => t.status === 'completed').length;
+    const inProgress = tasks.filter(t => t.status === 'in_progress').length;
+    const overdue = tasks.filter(t =>
+      t.due_date && new Date(t.due_date) < new Date() && t.status !== 'completed'
+    ).length;
+
+    return { total, completed, inProgress, overdue };
+  };
+
+  const getWeeklyProgress = () => {
+    const weekData = [];
+    for (let i = 6; i >= 0; i--) {
+      const date = subDays(new Date(), i);
+      const completedTasks = tasks.filter(task =>
+        task.completed_date &&
+        format(new Date(task.completed_date), 'yyyy-MM-dd') === format(date, 'yyyy-MM-dd')
+      ).length;
+
+      weekData.push({
+        date: format(date, 'dd.MM', { locale: ru }),
+        completed: completedTasks,
+        created: Math.floor(Math.random() * 5) + 1 // Mock data
+      });
+    }
+    return weekData;
+  };
+
+  const projectStats = getProjectStats();
+  const taskStats = getTaskStats();
+  const weeklyData = getWeeklyProgress();
+
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Аналитика</h1>
+          <p className="text-gray-600">Общая аналитика по всем проектам, KPI участников и ключевые показатели</p>
+        </div>
+
+        <div className="flex gap-3">
+          <Select value={timeFilter} onValueChange={setTimeFilter}>
+            <SelectTrigger className="w-40 bg-white/60 clay-inner border-0 rounded-2xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="week">Неделя</SelectItem>
+              <SelectItem value="month">Месяц</SelectItem>
+              <SelectItem value="quarter">Квартал</SelectItem>
+              <SelectItem value="year">Год</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={projectFilter} onValueChange={setProjectFilter}>
+            <SelectTrigger className="w-52 bg-white/60 clay-inner border-0 rounded-2xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Все проекты</SelectItem>
+              {projects.map(project => (
+                <SelectItem key={project.id} value={project.id}>
+                  {project.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Key Metrics */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <StatCard
+          title="Всего задач"
+          value={taskStats.total}
+          icon={BarChart3}
+          color="blue"
+          change="+NaN%"
+        />
+        <StatCard
+          title="Выполнено"
+          value={taskStats.completed}
+          icon={CheckCircle}
+          color="green"
+          change="+NaN%"
+        />
+        <StatCard
+          title="В работе"
+          value={taskStats.inProgress}
+          icon={Clock}
+          color="orange"
+          change=""
+        />
+        <StatCard
+          title="Просрочено"
+          value={taskStats.overdue}
+          icon={AlertTriangle}
+          color="red"
+          change=""
+        />
+      </div>
+
+      {/* Charts Section */}
+      <div className="grid lg:grid-cols-3 gap-8">
+        {/* Tasks Distribution - Replaced with component */}
+        <TaskDistribution tasks={tasks} />
+
+        {/* Weekly Progress */}
+        <Card className="lg:col-span-2 bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+          <CardHeader>
+            <CardTitle className="text-gray-800">Динамика показателей</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={weeklyData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="date" stroke="#6B7280" />
+                <YAxis stroke="#6B7280" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                    border: 'none',
+                    borderRadius: '12px',
+                    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)'
+                  }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="completed"
+                  stroke="#10B981"
+                  strokeWidth={3}
+                  dot={{ fill: '#10B981', strokeWidth: 2, r: 4 }}
+                  name="Выполненные задачи"
+                />
+                <Line
+                  type="monotone"
+                  dataKey="created"
+                  stroke="#3B82F6"
+                  strokeWidth={3}
+                  dot={{ fill: '#3B82F6', strokeWidth: 2, r: 4 }}
+                  name="Новые задачи"
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Detailed Sections */}
+      <div className="grid lg:grid-cols-2 gap-8">
+        <ProjectProgress projects={projects} />
+        <TeamPerformance tasks={tasks} />
+      </div>
+
+      {/* Key Performance Indicators */}
+      <Card className="bg-white/60 backdrop-blur-sm border-white/20 rounded-2xl clay-shadow">
+        <CardHeader>
+          <CardTitle className="text-gray-800">Ключевые показатели</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div className="text-center">
+              <div className="w-16 h-16 bg-gradient-to-r from-blue-400/20 to-blue-500/20 rounded-full clay-inner mx-auto mb-3 flex items-center justify-center">
+                <Target className="w-8 h-8 text-blue-600" />
+              </div>
+              <div className="text-2xl font-bold text-gray-800 mb-1">NaN%</div>
+              <div className="text-gray-600 text-sm">Общий прогресс</div>
+              <div className="text-gray-500 text-xs">По всем проектам</div>
+            </div>
+
+            <div className="text-center">
+              <div className="w-16 h-16 bg-gradient-to-r from-green-400/20 to-green-500/20 rounded-full clay-inner mx-auto mb-3 flex items-center justify-center">
+                <TrendingUp className="w-8 h-8 text-green-600" />
+              </div>
+              <div className="text-2xl font-bold text-gray-800 mb-1">NaN%</div>
+              <div className="text-gray-600 text-sm">Средняя эффективность</div>
+              <div className="text-gray-500 text-xs">По всем участникам</div>
+            </div>
+
+            <div className="text-center">
+              <div className="w-16 h-16 bg-gradient-to-r from-orange-400/20 to-orange-500/20 rounded-full clay-inner mx-auto mb-3 flex items-center justify-center">
+                <Clock className="w-8 h-8 text-orange-600" />
+              </div>
+              <div className="text-2xl font-bold text-gray-800 mb-1">NaN</div>
+              <div className="text-gray-600 text-sm">Часов в неделю</div>
+              <div className="text-gray-500 text-xs">Среднее по команде</div>
+            </div>
+
+            <div className="text-center">
+              <div className="w-16 h-16 bg-gradient-to-r from-purple-400/20 to-purple-500/20 rounded-full clay-inner mx-auto mb-3 flex items-center justify-center">
+                <Users className="w-8 h-8 text-purple-600" />
+              </div>
+              <div className="text-2xl font-bold text-gray-800 mb-1">4.8</div>
+              <div className="text-gray-600 text-sm">Качество работы</div>
+              <div className="text-gray-500 text-xs">Средняя оценка задач</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      
+      {/* Web Analyzer Section */}
+      <WebAnalyzer />
+      
+      {/* GitHub Analyzer Section */}
+      <GitHubAnalyzer />
+
+    </div>
+  );
+}
